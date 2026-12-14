@@ -11,7 +11,7 @@ import { CompareView } from "../../features/viewer/CompareView";
 import { ViewerView } from "../../features/viewer/ViewerView";
 import { EditorView } from "../../features/editor/EditorView";
 import { useTranslation } from "../../i18n/useTranslation";
-import { isVideoItem } from "../../lib/ipc/mediaTypes";
+import { isPlayableMediaItem } from "../../lib/ipc/mediaTypes";
 import { useEditorStore } from "../../stores/editorStore";
 import { useLibraryStore } from "../../stores/libraryStore";
 import { useSettingsStore } from "../../stores/settingsStore";
@@ -45,7 +45,7 @@ export function AppShell({ children }: AppShellProps) {
     editingPhotoId === null &&
     comparePhotoIds === null &&
     activeMedia !== undefined &&
-    isVideoItem(activeMedia);
+    isPlayableMediaItem(activeMedia);
 
   const isGalleryLayout =
     !children &&

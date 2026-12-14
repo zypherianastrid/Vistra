@@ -449,21 +449,21 @@ export function SettingsView() {
                   <div>
                     <div className={styles.label}>Asosiasi file Windows</div>
                     <div className={styles.hint}>
-                      Mendukung 33 format: 18 gambar (JPG, PNG, WebP, AVIF, SVG, GIF, ICO, BMP, TIFF,
-                      TGA, QOI) dan 15 video (MP4, MKV, WEBM, MOV, AVI, M4V, WMV, FLV, OGV, 3GP, TS,
-                      MPG).
+                      Mendukung 85 format: 18 gambar (JPG, PNG, WebP, AVIF, SVG, GIF, ICO, BMP,
+                      TIFF, TGA, QOI), 15 video (MP4, MKV, WEBM, MOV, AVI, WMV, FLV, OGV, 3GP, TS,
+                      MPG), dan 52 audio (MP3, WAV, FLAC, AAC, M4A, OGG, OPUS, WMA, AIFF, ALAC,
+                      APE, DSF, MIDI, dll.).
                     </div>
                     <div className={styles.hint} style={{ marginTop: 4 }}>
                       Windows 11 mengunci asosiasi aktif (UserChoice/UCPD), sehingga aplikasi tidak
                       diizinkan mengganti default format lain secara diam-diam. Format baru otomatis
-                      memakai Vistra; format yang sudah terkunci dipilih lewat Pengaturan
-                      Windows.
+                      memakai Vistra; format yang sudah terkunci dipilih lewat Pengaturan Windows.
                     </div>
                   </div>
                   <Badge variant="accent">
                     {assocStatus
                       ? `${assocStatus.registeredCount}/${assocStatus.totalCount} terdaftar · ${assocStatus.defaultCount} default`
-                      : "33 format didukung"}
+                      : "85 format didukung"}
                   </Badge>
                 </div>
                 <div className={styles.assocActions}>
@@ -555,7 +555,7 @@ export function SettingsView() {
               <div className={styles.aboutCard}>
                 <VistraWordmark height={48} />
                 <div data-testid="settings-about-version">
-                  <strong>Vistra v0.3.0</strong> · Windows x64 Desktop (Tauri 2 + Rust + React)
+                  <strong>Vistra v0.4.0</strong> · Windows x64 Desktop (Tauri 2 + Rust + React)
                 </div>
                 <div className={styles.hint}>
                   Penampil foto, pemutar video mode lanjutan &amp; editor non-destruktif yang cepat,

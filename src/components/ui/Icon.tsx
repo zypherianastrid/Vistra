@@ -69,6 +69,7 @@ export type IconName =
   | "speed"
   | "shuffle"
   | "headphones"
+  | "music"
   | "lock"
   | "unlock"
   | "clock";
@@ -283,6 +284,13 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
       <path d="M3.5 10v-1a5.5 5.5 0 0111 0v1" />
       <rect x="2.5" y="9.5" width="2.5" height="4.5" rx="1" />
       <rect x="13" y="9.5" width="2.5" height="4.5" rx="1" />
+    </>
+  ),
+  music: (
+    <>
+      <path d="M7 13.5V4.8l7-1.6v8.7" />
+      <circle cx="5.2" cy="13.5" r="1.8" />
+      <circle cx="12.2" cy="11.9" r="1.8" />
     </>
   ),
   lock: (

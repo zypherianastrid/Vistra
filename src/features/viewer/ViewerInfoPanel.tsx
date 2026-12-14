@@ -3,7 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { Icon, TextField } from "../../components/ui";
 import { cx, onActivateKey } from "../../components/ui/utils/keyboard";
 import type { PhotoDetail, PhotoItem } from "../../lib/ipc/library";
-import { isVideoItem } from "../../lib/ipc/mediaTypes";
+import { isAudioItem, isPlayableMediaItem, isVideoItem } from "../../lib/ipc/mediaTypes";
 import { isTauriRuntime } from "../../lib/ipc/window";
 import { formatBytes, formatShortDate } from "./formatters";
 import styles from "./ViewerInfoPanel.module.css";
@@ -54,6 +54,8 @@ export function ViewerInfoPanel({
   onUpdateTags,
 }: ViewerInfoPanelProps) {
   const isVideo = isVideoItem(photo);
+  const isAudio = isAudioItem(photo);
+  const isPlayable = isVideo || isAudio;
   const displayWidth = isVideo && videoMeta && videoMeta.width > 0 ? videoMeta.width : photo.width;
   const displayHeight =
     isVideo && videoMeta && videoMeta.height > 0 ? videoMeta.height : photo.height;
@@ -61,7 +63,7 @@ export function ViewerInfoPanel({
   const [histPaths, setHistPaths] = useState<{ blue: string; warm: string } | null>(null);
 
   useEffect(() => {
-    if (isVideoItem(photo)) {
+    if (isPlayableMediaItem(photo)) {
       setHistPaths(null);
       return;
     }
@@ -137,9 +139,10 @@ export function ViewerInfoPanel({
 
   return (
     <div
-      className={cx(styles.panel, isVideo && styles.panelVideo)}
+      className={cx(styles.panel, isPlayable && styles.panelVideo)}
       data-testid="viewer-info-panel"
-      data-video-panel={isVideo ? "true" : "false"}
+      data-video-panel={isPlayable ? "true" : "false"}
+      data-audio-panel={isAudio ? "true" : "false"}
     >
       <div className={styles.title}>Info</div>
 
@@ -149,8 +152,12 @@ export function ViewerInfoPanel({
           {photo.fileName}
         </span>
       </div>
-      {isVideo ? (
+      {isPlayable ? (
         <>
+          <div className={styles.row}>
+            <span className={styles.key}>Jenis</span>
+            <span className={styles.val}>{isAudio ? "Audio" : "Video"}</span>
+          </div>
           <div className={styles.row}>
             <span className={styles.key}>Format</span>
             <span className={styles.val}>{photo.extension.toUpperCase()}</span>
@@ -161,12 +168,14 @@ export function ViewerInfoPanel({
           </div>
         </>
       ) : null}
-      <div className={styles.row}>
-        <span className={styles.key}>Dimensi</span>
-        <span className={styles.val}>
-          {displayWidth > 0 && displayHeight > 0 ? `${displayWidth} × ${displayHeight}` : "—"}
-        </span>
-      </div>
+      {!isAudio ? (
+        <div className={styles.row}>
+          <span className={styles.key}>Dimensi</span>
+          <span className={styles.val}>
+            {displayWidth > 0 && displayHeight > 0 ? `${displayWidth} × ${displayHeight}` : "—"}
+          </span>
+        </div>
+      ) : null}
       <div className={styles.row}>
         <span className={styles.key}>Ukuran</span>
         <span className={styles.val}>{formatBytes(photo.sizeBytes)}</span>
@@ -175,7 +184,7 @@ export function ViewerInfoPanel({
         <span className={styles.key}>Tanggal</span>
         <span className={styles.val}>{formatShortDate(photo.takenAt)}</span>
       </div>
-      {!isVideo ? (
+      {!isPlayable ? (
         <>
           <div className={styles.row}>
             <span className={styles.key}>Kamera</span>

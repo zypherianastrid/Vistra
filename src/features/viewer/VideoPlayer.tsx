@@ -19,6 +19,7 @@ import type {
   VideoChapter,
 } from "../../lib/ipc/library";
 import { libraryAdapter } from "../../lib/ipc/libraryAdapter";
+import { isAudioItem } from "../../lib/ipc/mediaTypes";
 import {
   closePipWindow,
   onPipClosed,
@@ -35,6 +36,7 @@ import { PipMiniPlayer } from "./PipMiniPlayer";
 import { SubtitlePopover } from "./SubtitlePopover";
 import { formatTimecode } from "./videoHelpers";
 import { VlcAudioEngine } from "./vlc/audioEngine";
+import { AudioStage } from "./vlc/AudioStage";
 import { BookmarkPopover } from "./vlc/BookmarkPopover";
 import { EffectsPopover } from "./vlc/EffectsPopover";
 import { matchesGestureButton, VlcMouseGestureTracker, type RecognizedGestureAction } from "./vlc/gestures";
@@ -108,6 +110,7 @@ export function VideoPlayer({
   onToggleFullscreen,
   onVideoMeta,
 }: VideoPlayerProps) {
+  const isAudio = isAudioItem(photo);
   const filterUid = useId().replace(/:/g, "");
   const sharpenId = `mp-sharpen-${filterUid}`;
   const posterizeId = `mp-poster-${filterUid}`;
@@ -126,7 +129,7 @@ export function VideoPlayer({
   const vlcVideoVolume = useSettingsStore((s) => s.vlcVideoVolume);
   const setVlcVideoVolume = useSettingsStore((s) => s.setVlcVideoVolume);
 
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const videoRef = useRef<HTMLMediaElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const audioEngineRef = useRef<VlcAudioEngine>(new VlcAudioEngine());
   const gestureTrackerRef = useRef<VlcMouseGestureTracker>(new VlcMouseGestureTracker());
@@ -384,8 +387,8 @@ export function VideoPlayer({
     const clampedVol = Math.min(1, Math.max(0, (audioDsp.audioBoostPct / 100) * vlcVideoVolume));
     v.muted = muted || audioDsp.audioBoostPct === 0;
     v.volume = Math.min(1, clampedVol);
-    audioEngineRef.current.attachAndApply(v, audioDsp);
-  }, [muted, audioDsp, vlcVideoVolume, photo.id]);
+    audioEngineRef.current.attachAndApply(v, audioDsp, isAudio);
+  }, [muted, audioDsp, vlcVideoVolume, photo.id, isAudio]);
 
   const seekTo = useCallback((nextTime: number, fast = false) => {
     const v = videoRef.current;
@@ -404,14 +407,14 @@ export function VideoPlayer({
   const togglePlay = useCallback(() => {
     const v = videoRef.current;
     if (!v) return;
-    audioEngineRef.current.attachAndApply(v, audioDsp);
+    audioEngineRef.current.attachAndApply(v, audioDsp, isAudio);
     audioEngineRef.current.resume();
     if (v.paused) {
       void v.play().catch(() => setPlaying(false));
     } else {
       v.pause();
     }
-  }, [audioDsp]);
+  }, [audioDsp, isAudio]);
 
   const stopPlayback = useCallback(() => {
     const v = videoRef.current;
@@ -566,7 +569,7 @@ export function VideoPlayer({
 
   const handleCaptureFrame = useCallback(() => {
     const v = videoRef.current;
-    if (!v || v.videoWidth === 0 || v.videoHeight === 0) return;
+    if (!(v instanceof HTMLVideoElement) || v.videoWidth === 0 || v.videoHeight === 0) return;
     const canvas = document.createElement("canvas");
     if (!drawSnapshotWithEffects(v, canvas, videoEffects)) return;
 
@@ -613,7 +616,7 @@ export function VideoPlayer({
         ? await openDialog({
             multiple: false,
             title: "Pilih file subtitle",
-            filters: [{ name: "File Subtitle", extensions: ["srt", "vtt", "ass", "ssa"] }],
+            filters: [{ name: "File Subtitle & Lirik", extensions: ["srt", "vtt", "ass", "ssa", "lrc"] }],
           })
         : "demo_external.srt";
       if (typeof picked !== "string" || !picked) return;
@@ -1255,9 +1258,15 @@ export function VideoPlayer({
           {codecError ? (
             <div className={styles.errorCard} data-testid="video-codec-fallback">
               <Icon name="alert-circle" size={28} />
-              <div className={styles.errorTitle}>Format/codec video tidak dapat didekode langsung</div>
+              <div className={styles.errorTitle}>
+                {isAudio
+                  ? "Format/codec audio tidak dapat didekode langsung"
+                  : "Format/codec video tidak dapat didekode langsung"}
+              </div>
               <div className={styles.errorSubtitle}>
-                File .{photo.extension} memerlukan codec eksternal. Buka di pemutar sistem Windows.
+                {isAudio
+                  ? `File .${photo.extension} memerlukan pemutar eksternal. Buka di aplikasi audio sistem Windows.`
+                  : `File .${photo.extension} memerlukan codec eksternal. Buka di pemutar sistem Windows.`}
               </div>
               <div className={styles.errorActions}>
                 <Button variant="primary" icon="play" onClick={onOpenExternal}>
@@ -1270,10 +1279,79 @@ export function VideoPlayer({
                 ) : null}
               </div>
             </div>
+          ) : isAudio ? (
+            <>
+              <AudioStage
+                fileName={photo.fileName}
+                extension={photo.extension}
+                sizeBytes={photo.sizeBytes}
+                durationSec={duration || (photo.durationMs ? photo.durationMs / 1000 : 0)}
+                playing={playing}
+                muted={muted}
+                playbackRate={playbackRate}
+                audioEngine={audioEngineRef.current}
+                onTogglePlay={togglePlay}
+              />
+              <audio
+                key={photo.id}
+                ref={(el) => {
+                  videoRef.current = el;
+                }}
+                src={src}
+                data-testid="audio-element"
+                crossOrigin="anonymous"
+                preload="auto"
+                onPlay={() => setPlaying(true)}
+                onPause={() => setPlaying(false)}
+                onLoadedMetadata={(e) => {
+                  const a = e.currentTarget;
+                  const dur = Number.isFinite(a.duration) ? a.duration : 0;
+                  setDuration(dur);
+                  if (dur > 0) {
+                    const durMs = Math.round(dur * 1000);
+                    if (!photo.durationMs || Math.abs(photo.durationMs - durMs) > 1500) {
+                      void libraryAdapter.setVideoDurationMs(photo.id, durMs);
+                    }
+                  }
+                  onVideoMeta?.({
+                    width: 0,
+                    height: 0,
+                    duration: dur,
+                  });
+                }}
+                onTimeUpdate={(e) => {
+                  const t = e.currentTarget.currentTime;
+                  setCurrentTime(t);
+                  if (
+                    !e.currentTarget.paused &&
+                    abEnabled &&
+                    abStart !== null &&
+                    abEnd !== null &&
+                    abEnd > abStart + 0.05 &&
+                    t >= abEnd
+                  ) {
+                    e.currentTarget.currentTime = abStart;
+                    setCurrentTime(abStart);
+                  }
+                }}
+                onEnded={() => {
+                  setPlaying(false);
+                  if (repeatMode === "all" && onNext && (canNext || shuffleActive)) {
+                    onNext();
+                  }
+                }}
+                onError={() => {
+                  setPlaying(false);
+                  setCodecError(true);
+                }}
+              />
+            </>
           ) : (
             <video
               key={photo.id}
-              ref={videoRef}
+              ref={(el) => {
+                videoRef.current = el;
+              }}
               src={src}
               data-testid="video-element"
               crossOrigin="anonymous"
@@ -1594,31 +1672,35 @@ export function VideoPlayer({
 
               <div className={styles.dockDivider} />
 
-              <div
-                role="button"
-                tabIndex={0}
-                aria-label="Mundur 1 frame"
-                title="Mundur 1 frame (,)"
-                data-testid="video-step-back"
-                className={styles.dockBtn}
-                onClick={() => stepFrame(-1)}
-                onKeyDown={onActivateKey(() => stepFrame(-1))}
-              >
-                <Icon name="chevrons-left" size={16} />
-              </div>
+              {!isAudio ? (
+                <>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Mundur 1 frame"
+                    title="Mundur 1 frame (,)"
+                    data-testid="video-step-back"
+                    className={styles.dockBtn}
+                    onClick={() => stepFrame(-1)}
+                    onKeyDown={onActivateKey(() => stepFrame(-1))}
+                  >
+                    <Icon name="chevrons-left" size={16} />
+                  </div>
 
-              <div
-                role="button"
-                tabIndex={0}
-                aria-label="Maju 1 frame"
-                title="Maju 1 frame (.)"
-                data-testid="video-step-forward"
-                className={styles.dockBtn}
-                onClick={() => stepFrame(1)}
-                onKeyDown={onActivateKey(() => stepFrame(1))}
-              >
-                <Icon name="chevrons-right" size={16} />
-              </div>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Maju 1 frame"
+                    title="Maju 1 frame (.)"
+                    data-testid="video-step-forward"
+                    className={styles.dockBtn}
+                    onClick={() => stepFrame(1)}
+                    onKeyDown={onActivateKey(() => stepFrame(1))}
+                  >
+                    <Icon name="chevrons-right" size={16} />
+                  </div>
+                </>
+              ) : null}
 
               <div className={styles.relativeWrap}>
                 {speedMenuOpen ? (
@@ -1803,36 +1885,40 @@ export function VideoPlayer({
                 </div>
               ) : null}
 
-              <div
-                role="button"
-                tabIndex={0}
-                aria-label="Rasio aspek"
-                title={`Rasio aspek: ${videoEffects.aspectRatio} (A)`}
-                aria-pressed={videoEffects.aspectRatio !== "default"}
-                data-testid="video-aspect-btn"
-                className={cx(
-                  styles.dockBtn,
-                  videoEffects.aspectRatio !== "default" && styles.dockBtnActive,
-                )}
-                onClick={cycleAspectRatio}
-                onKeyDown={onActivateKey(cycleAspectRatio)}
-              >
-                <Icon name="aspect" size={16} />
-              </div>
+              {!isAudio ? (
+                <>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Rasio aspek"
+                    title={`Rasio aspek: ${videoEffects.aspectRatio} (A)`}
+                    aria-pressed={videoEffects.aspectRatio !== "default"}
+                    data-testid="video-aspect-btn"
+                    className={cx(
+                      styles.dockBtn,
+                      videoEffects.aspectRatio !== "default" && styles.dockBtnActive,
+                    )}
+                    onClick={cycleAspectRatio}
+                    onKeyDown={onActivateKey(cycleAspectRatio)}
+                  >
+                    <Icon name="aspect" size={16} />
+                  </div>
 
-              <div
-                role="button"
-                tabIndex={0}
-                aria-label="Crop layar"
-                title={`Crop layar: ${videoEffects.cropMode}`}
-                aria-pressed={videoEffects.cropMode !== "none"}
-                data-testid="video-crop-btn"
-                className={cx(styles.dockBtn, videoEffects.cropMode !== "none" && styles.dockBtnActive)}
-                onClick={cycleCropMode}
-                onKeyDown={onActivateKey(cycleCropMode)}
-              >
-                <Icon name="crop" size={16} />
-              </div>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Crop layar"
+                    title={`Crop layar: ${videoEffects.cropMode}`}
+                    aria-pressed={videoEffects.cropMode !== "none"}
+                    data-testid="video-crop-btn"
+                    className={cx(styles.dockBtn, videoEffects.cropMode !== "none" && styles.dockBtnActive)}
+                    onClick={cycleCropMode}
+                    onKeyDown={onActivateKey(cycleCropMode)}
+                  >
+                    <Icon name="crop" size={16} />
+                  </div>
+                </>
+              ) : null}
 
               <div
                 role="button"
@@ -1892,32 +1978,36 @@ export function VideoPlayer({
                 </div>
               </div>
 
-              <div
-                role="button"
-                tabIndex={0}
-                aria-label="Tangkap Frame (PNG)"
-                title="Tangkap frame saat ini sebagai PNG (Shift+S)"
-                data-testid="video-capture-btn"
-                className={styles.dockBtn}
-                onClick={handleCaptureFrame}
-                onKeyDown={onActivateKey(handleCaptureFrame)}
-              >
-                <Icon name="camera" size={16} />
-              </div>
+              {!isAudio ? (
+                <>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Tangkap Frame (PNG)"
+                    title="Tangkap frame saat ini sebagai PNG (Shift+S)"
+                    data-testid="video-capture-btn"
+                    className={styles.dockBtn}
+                    onClick={handleCaptureFrame}
+                    onKeyDown={onActivateKey(handleCaptureFrame)}
+                  >
+                    <Icon name="camera" size={16} />
+                  </div>
 
-              <div
-                role="button"
-                tabIndex={0}
-                aria-label="Picture in Picture"
-                title="Putar di mini-window melayang (Picture-in-Picture)"
-                aria-pressed={pipActive}
-                data-testid="video-pip-btn"
-                className={cx(styles.dockBtn, pipActive && styles.dockBtnActive)}
-                onClick={() => void handleTogglePiP()}
-                onKeyDown={onActivateKey(() => void handleTogglePiP())}
-              >
-                <Icon name="pip" size={16} />
-              </div>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Picture in Picture"
+                    title="Putar di mini-window melayang (Picture-in-Picture)"
+                    aria-pressed={pipActive}
+                    data-testid="video-pip-btn"
+                    className={cx(styles.dockBtn, pipActive && styles.dockBtnActive)}
+                    onClick={() => void handleTogglePiP()}
+                    onKeyDown={onActivateKey(() => void handleTogglePiP())}
+                  >
+                    <Icon name="pip" size={16} />
+                  </div>
+                </>
+              ) : null}
 
               <div
                 role="button"

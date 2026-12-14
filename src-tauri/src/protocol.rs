@@ -6,7 +6,7 @@ use std::sync::{Mutex, RwLock};
 
 use crate::error::{AppError, AppResult};
 use crate::library::db::LibraryDb;
-use crate::library::indexer::{is_supported_video, DEFAULT_THUMB_MAX_EDGE};
+use crate::library::indexer::{is_supported_audio, is_supported_video, DEFAULT_THUMB_MAX_EDGE};
 use crate::library::thumbnail::get_or_create_thumbnail;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,6 +81,29 @@ pub fn mime_from_path(path: &Path) -> &'static str {
         Some("3gp") => "video/3gpp",
         Some("ts" | "mts" | "m2ts") => "video/mp2t",
         Some("mpg" | "mpeg") => "video/mpeg",
+        Some("mp3" | "mp1" | "mp2" | "mpa") => "audio/mpeg",
+        Some("wav") => "audio/wav",
+        Some("flac") => "audio/flac",
+        Some("aac") => "audio/aac",
+        Some("m4a" | "m4b" | "m4p" | "m4r" | "alac") => "audio/mp4",
+        Some("ogg" | "oga" | "spx") => "audio/ogg",
+        Some("opus") => "audio/opus",
+        Some("wma") => "audio/x-ms-wma",
+        Some("weba") => "audio/webm",
+        Some("mka") => "audio/x-matroska",
+        Some("aiff" | "aif" | "aifc") => "audio/aiff",
+        Some("ape") => "audio/x-ape",
+        Some("wv" | "wvc") => "audio/x-wavpack",
+        Some("mpc") => "audio/x-musepack",
+        Some("dsf" | "dff") => "audio/x-dsd",
+        Some("ac3") => "audio/ac3",
+        Some("eac3") => "audio/eac3",
+        Some("dts" | "dtshd") => "audio/vnd.dts",
+        Some("amr" | "awb") => "audio/amr",
+        Some("caf") => "audio/x-caf",
+        Some("au" | "snd") => "audio/basic",
+        Some("mid" | "midi" | "rmi" | "kar") => "audio/midi",
+        Some("mod" | "xm" | "it" | "s3m") => "audio/x-mod",
         _ => "application/octet-stream",
     }
 }
@@ -181,6 +204,11 @@ pub fn resolve_protocol_response_cached(
                 }
             }
             let record = db.get_photo_path_record(photo_id)?;
+            if is_supported_audio(&record.path) {
+                return Err(AppError::NotFound(
+                    "Audio thumbnail uses placeholder artwork".to_string(),
+                ));
+            }
             let thumb_path = match record.thumb_path {
                 Some(ref existing) if existing.exists() && !is_supported_video(existing) => {
                     existing.clone()
@@ -261,7 +289,11 @@ pub fn resolve_protocol_response_cached(
                     total_size,
                 });
             }
-            if total_size > 0 && (is_supported_video(&path) || total_size > MAX_NON_RANGE_FULL_READ_BYTES) {
+            if total_size > 0
+                && (is_supported_video(&path)
+                    || is_supported_audio(&path)
+                    || total_size > MAX_NON_RANGE_FULL_READ_BYTES)
+            {
                 let end = (MAX_RANGE_CHUNK_BYTES - 1).min(total_size - 1);
                 let chunk_len = (end + 1) as usize;
                 let mut file = File::open(&path)?;
@@ -358,5 +390,33 @@ mod tests {
             resp.content_range.as_deref(),
             Some(format!("bytes 0-{}/{}", MAX_RANGE_CHUNK_BYTES - 1, big_len).as_str())
         );
+    }
+
+    #[test]
+    fn audio_range_206_streaming_and_mime_work() {
+        let dir = TempDir::new().unwrap();
+        let folder = dir.path().join("music");
+        fs::create_dir_all(&folder).unwrap();
+        let wav = folder.join("track.wav");
+        fs::write(&wav, b"RIFF0000WAVEfmt ").unwrap();
+
+        let db = LibraryDb::open(&dir.path().join("test.db")).unwrap();
+        let f = db.add_folder(&folder).unwrap();
+        let meta = extract_metadata(&wav).unwrap();
+        let id = db.upsert_photo(f.id, &wav, &meta, None).unwrap();
+
+        let resp = resolve_protocol_response_with_range(
+            &db,
+            dir.path(),
+            &format!("/image/{id}"),
+            Some("bytes=0-3"),
+        )
+        .unwrap();
+        assert_eq!(resp.status, 206);
+        assert_eq!(resp.mime_type, "audio/wav");
+        assert_eq!(resp.bytes, b"RIFF");
+        assert_eq!(mime_from_path(Path::new("song.flac")), "audio/flac");
+        assert_eq!(mime_from_path(Path::new("song.mp3")), "audio/mpeg");
+        assert_eq!(mime_from_path(Path::new("song.opus")), "audio/opus");
     }
 }

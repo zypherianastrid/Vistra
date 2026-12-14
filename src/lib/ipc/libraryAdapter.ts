@@ -60,8 +60,17 @@ import {
   type VideoChapter,
   type VideoPlaybackState,
 } from "./library";
+import { DEMO_AUDIO_DATA_URI } from "./demoAudio";
 import { DEMO_VIDEO_DATA_URI } from "./demoVideo";
-import { IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, isVideoItem, makeVideoPosterDataUri } from "./mediaTypes";
+import {
+  AUDIO_EXTENSIONS,
+  IMAGE_EXTENSIONS,
+  VIDEO_EXTENSIONS,
+  isAudioItem,
+  isVideoItem,
+  makeAudioPosterDataUri,
+  makeVideoPosterDataUri,
+} from "./mediaTypes";
 import { isTauriRuntime } from "./window";
 
 let mockFileAssocRegistered = false;
@@ -88,6 +97,9 @@ export function resolvePhotoThumbSrc(photo: PhotoItem): string {
   if (isVideoItem(photo)) {
     return makeVideoPosterDataUri(photo.extension);
   }
+  if (isAudioItem(photo)) {
+    return makeAudioPosterDataUri(photo.extension);
+  }
   return makeDemoThumbDataUri(photo.id - 1);
 }
 
@@ -100,6 +112,9 @@ export function resolvePhotoFullSrc(photo: PhotoItem, version = 0): string {
   }
   if (isVideoItem(photo)) {
     return DEMO_VIDEO_DATA_URI;
+  }
+  if (isAudioItem(photo)) {
+    return DEMO_AUDIO_DATA_URI;
   }
   const overridden = mockEditedDataUrls.get(photo.id);
   if (overridden) return overridden;
@@ -276,6 +291,60 @@ let mockPhotos: PhotoItem[] = [
     cameraMake: null,
     cameraModel: null,
     durationMs: 3_725_000,
+  },
+  {
+    id: 29,
+    folderId: 1,
+    path: "D:\\Audio\\Studio\\STUDIO_MASTER_01.flac",
+    fileName: "STUDIO_MASTER_01.flac",
+    extension: "flac",
+    sizeBytes: 28_400_000,
+    width: 0,
+    height: 0,
+    orientation: 1,
+    takenAt: dec3 - 720_000,
+    modifiedAt: dec3 - 720_000,
+    isFavorite: true,
+    rating: 5,
+    cameraMake: null,
+    cameraModel: null,
+    durationMs: 224_000,
+  },
+  {
+    id: 30,
+    folderId: 2,
+    path: "C:\\Users\\Reza\\Music\\PODCAST_EP04.mp3",
+    fileName: "PODCAST_EP04.mp3",
+    extension: "mp3",
+    sizeBytes: 12_150_000,
+    width: 0,
+    height: 0,
+    orientation: 1,
+    takenAt: dec1 - 780_000,
+    modifiedAt: dec1 - 780_000,
+    isFavorite: false,
+    rating: 4,
+    cameraMake: null,
+    cameraModel: null,
+    durationMs: 1_245_000,
+  },
+  {
+    id: 31,
+    folderId: 2,
+    path: "C:\\Users\\Reza\\Music\\VOICE_NOTE_02.wav",
+    fileName: "VOICE_NOTE_02.wav",
+    extension: "wav",
+    sizeBytes: 4_820_000,
+    width: 0,
+    height: 0,
+    orientation: 1,
+    takenAt: nov18 - 840_000,
+    modifiedAt: nov18 - 840_000,
+    isFavorite: false,
+    rating: 3,
+    cameraMake: null,
+    cameraModel: null,
+    durationMs: 42_000,
   },
 ];
 
@@ -610,11 +679,15 @@ export const libraryAdapter = {
 
   async getFileAssociationStatus(): Promise<FileAssociationStatus> {
     if (isTauriRuntime()) return getFileAssociationStatus();
-    const formats = [...IMAGE_EXTENSIONS, ...VIDEO_EXTENSIONS].map((ext) => ({
+    const videoSet = new Set<string>(VIDEO_EXTENSIONS);
+    const audioSet = new Set<string>(AUDIO_EXTENSIONS);
+    const formats = [...IMAGE_EXTENSIONS, ...VIDEO_EXTENSIONS, ...AUDIO_EXTENSIONS].map((ext) => ({
       ext,
-      kind: (VIDEO_EXTENSIONS as readonly string[]).includes(ext)
+      kind: videoSet.has(ext)
         ? ("video" as const)
-        : ("image" as const),
+        : audioSet.has(ext)
+          ? ("audio" as const)
+          : ("image" as const),
       registered: mockFileAssocRegistered,
       isDefault: false,
     }));

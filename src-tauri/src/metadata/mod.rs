@@ -386,6 +386,161 @@ fn probe_mkv_duration_ms(path: &Path) -> Option<i64> {
     None
 }
 
+fn probe_wav_duration_ms(path: &Path) -> Option<i64> {
+    let mut f = File::open(path).ok()?;
+    let mut header = [0u8; 12];
+    f.read_exact(&mut header).ok()?;
+    if &header[0..4] != b"RIFF" || &header[8..12] != b"WAVE" {
+        return None;
+    }
+    let mut byte_rate: Option<u32> = None;
+    let mut data_size: Option<u32> = None;
+    let mut chunk_hdr = [0u8; 8];
+    for _ in 0..64 {
+        if f.read_exact(&mut chunk_hdr).is_err() {
+            break;
+        }
+        let cid = &chunk_hdr[0..4];
+        let csize = u32::from_le_bytes(chunk_hdr[4..8].try_into().ok()?);
+        if cid == b"fmt " && csize >= 12 {
+            let mut fmt_buf = vec![0u8; csize.min(64) as usize];
+            f.read_exact(&mut fmt_buf).ok()?;
+            byte_rate = Some(u32::from_le_bytes(fmt_buf[8..12].try_into().ok()?));
+            let rem = csize as i64 - fmt_buf.len() as i64;
+            let pad = (csize & 1) as i64;
+            if rem + pad > 0 {
+                f.seek(SeekFrom::Current(rem + pad)).ok()?;
+            }
+        } else if cid == b"data" {
+            data_size = Some(csize);
+            break;
+        } else {
+            let skip = i64::from(csize) + i64::from(csize & 1);
+            if f.seek(SeekFrom::Current(skip)).is_err() {
+                break;
+            }
+        }
+        if byte_rate.is_some() && data_size.is_some() {
+            break;
+        }
+    }
+    let (br, ds) = (byte_rate?, data_size?);
+    if br == 0 {
+        return None;
+    }
+    i64::try_from((u64::from(ds) * 1000) / u64::from(br)).ok()
+}
+
+fn probe_flac_duration_ms(path: &Path) -> Option<i64> {
+    let mut f = File::open(path).ok()?;
+    let mut buf = [0u8; 42];
+    f.read_exact(&mut buf).ok()?;
+    if &buf[0..4] != b"fLaC" {
+        return None;
+    }
+    let block_type = buf[4] & 0x7F;
+    if block_type != 0 {
+        return None;
+    }
+    // STREAMINFO begins at byte 8 (34 bytes); sample_rate at +10 (20 bits), total_samples at +13 (36 bits)
+    let si = &buf[8..42];
+    let sample_rate =
+        (u32::from(si[10]) << 12) | (u32::from(si[11]) << 4) | (u32::from(si[12]) >> 4);
+    let total_samples = ((u64::from(si[13] & 0x0F)) << 32)
+        | (u64::from(si[14]) << 24)
+        | (u64::from(si[15]) << 16)
+        | (u64::from(si[16]) << 8)
+        | u64::from(si[17]);
+    if sample_rate == 0 || total_samples == 0 {
+        return None;
+    }
+    i64::try_from((total_samples * 1000) / u64::from(sample_rate)).ok()
+}
+
+fn probe_ogg_duration_ms(path: &Path, is_opus: bool) -> Option<i64> {
+    let mut f = File::open(path).ok()?;
+    let file_len = f.metadata().ok()?.len();
+    let mut head = vec![0u8; (file_len.min(4096)) as usize];
+    f.read_exact(&mut head).ok()?;
+    let mut sample_rate: u64 = if is_opus { 48_000 } else { 44_100 };
+    if !is_opus {
+        if let Some(pos) = head.windows(7).position(|w| w == b"\x01vorbis") {
+            if pos + 16 <= head.len() {
+                let sr = u32::from_le_bytes(head[pos + 12..pos + 16].try_into().ok()?);
+                if sr > 0 {
+                    sample_rate = u64::from(sr);
+                }
+            }
+        }
+    }
+    let tail_size = file_len.min(65_536) as usize;
+    f.seek(SeekFrom::Start(file_len - tail_size as u64)).ok()?;
+    let mut tail = vec![0u8; tail_size];
+    f.read_exact(&mut tail).ok()?;
+    let pos = tail.windows(4).rposition(|w| w == b"OggS")?;
+    if pos + 14 > tail.len() {
+        return None;
+    }
+    let granule = u64::from_le_bytes(tail[pos + 6..pos + 14].try_into().ok()?);
+    if granule == 0 || granule == u64::MAX {
+        return None;
+    }
+    i64::try_from((granule * 1000) / sample_rate).ok()
+}
+
+fn probe_mp3_duration_ms(path: &Path) -> Option<i64> {
+    let mut f = File::open(path).ok()?;
+    let file_len = f.metadata().ok()?.len();
+    let mut head10 = [0u8; 10];
+    f.read_exact(&mut head10).ok()?;
+    let start_offset = if &head10[0..3] == b"ID3" {
+        let sz = ((u64::from(head10[6] & 0x7F)) << 21)
+            | ((u64::from(head10[7] & 0x7F)) << 14)
+            | ((u64::from(head10[8] & 0x7F)) << 7)
+            | u64::from(head10[9] & 0x7F);
+        10 + sz
+    } else {
+        0
+    };
+    if start_offset >= file_len {
+        return None;
+    }
+    f.seek(SeekFrom::Start(start_offset)).ok()?;
+    let read_len = (file_len - start_offset).min(16_384) as usize;
+    let mut buf = vec![0u8; read_len];
+    f.read_exact(&mut buf).ok()?;
+
+    const MPEG1_BITRATES: [u32; 16] = [
+        0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0,
+    ];
+    const MPEG2_BITRATES: [u32; 16] = [
+        0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0,
+    ];
+    for i in 0..buf.len().saturating_sub(4) {
+        if buf[i] == 0xFF && (buf[i + 1] & 0xE0) == 0xE0 {
+            let ver = (buf[i + 1] >> 3) & 0x03;
+            let layer = (buf[i + 1] >> 1) & 0x03;
+            let br_idx = (buf[i + 2] >> 4) as usize;
+            let sr_idx = ((buf[i + 2] >> 2) & 0x03) as usize;
+            if ver == 1 || layer == 0 || br_idx == 0 || br_idx == 15 || sr_idx == 3 {
+                continue;
+            }
+            let kbps = if ver == 3 {
+                MPEG1_BITRATES[br_idx]
+            } else {
+                MPEG2_BITRATES[br_idx]
+            };
+            if kbps == 0 {
+                continue;
+            }
+            let audio_bytes = file_len.saturating_sub(start_offset + i as u64);
+            let ms = (audio_bytes * 8) / u64::from(kbps);
+            return i64::try_from(ms).ok();
+        }
+    }
+    None
+}
+
 /// Parses video container duration (in milliseconds) for MP4/MOV/M4V/3GP and MKV/WebM headers.
 pub fn probe_video_duration_ms(path: &Path) -> Option<i64> {
     let ext = path
@@ -396,6 +551,25 @@ pub fn probe_video_duration_ms(path: &Path) -> Option<i64> {
     match ext.as_str() {
         "mp4" | "m4v" | "mov" | "3gp" => probe_mp4_mvhd_duration_ms(path),
         "mkv" | "webm" => probe_mkv_duration_ms(path),
+        _ => None,
+    }
+}
+
+/// Parses audio container/header duration (in milliseconds) for common audio formats.
+pub fn probe_audio_duration_ms(path: &Path) -> Option<i64> {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    match ext.as_str() {
+        "wav" => probe_wav_duration_ms(path),
+        "flac" => probe_flac_duration_ms(path),
+        "m4a" | "m4b" | "m4p" | "m4r" | "alac" | "aac" => probe_mp4_mvhd_duration_ms(path),
+        "mka" | "weba" => probe_mkv_duration_ms(path),
+        "opus" => probe_ogg_duration_ms(path, true),
+        "ogg" | "oga" | "spx" => probe_ogg_duration_ms(path, false),
+        "mp3" | "mp2" | "mp1" | "mpa" => probe_mp3_duration_ms(path),
         _ => None,
     }
 }
@@ -413,9 +587,10 @@ pub fn extract_metadata(path: &Path) -> AppResult<ExtractedMetadata> {
         .unwrap_or_default();
 
     let is_video = crate::library::indexer::is_supported_video(path);
+    let is_audio = crate::library::indexer::is_supported_audio(path);
     let (width, height) = if ext == "svg" {
         parse_svg_dimensions(path)
-    } else if is_video {
+    } else if is_video || is_audio {
         (0, 0)
     } else {
         image::ImageReader::open(path)
@@ -441,6 +616,8 @@ pub fn extract_metadata(path: &Path) -> AppResult<ExtractedMetadata> {
         modified_at,
         duration_ms: if is_video {
             probe_video_duration_ms(path)
+        } else if is_audio {
+            probe_audio_duration_ms(path)
         } else {
             None
         },
@@ -455,7 +632,7 @@ pub fn extract_metadata(path: &Path) -> AppResult<ExtractedMetadata> {
         gps_lng: None,
     };
 
-    if ext == "svg" || is_video {
+    if ext == "svg" || is_video || is_audio {
         return Ok(result);
     }
 
@@ -564,5 +741,40 @@ mod tests {
         f.write_all(&mvhd).unwrap();
 
         assert_eq!(probe_video_duration_ms(&mp4), Some(5500));
+    }
+
+    #[test]
+    fn probes_wav_and_flac_audio_duration_ms() {
+        let dir = TempDir::new().unwrap();
+
+        // WAV: byte_rate = 176400 (44.1kHz stereo 16-bit), data = 352800 bytes -> 2000ms
+        let wav = dir.path().join("tone.wav");
+        let mut wf = File::create(&wav).unwrap();
+        wf.write_all(b"RIFF").unwrap();
+        wf.write_all(&0u32.to_le_bytes()).unwrap();
+        wf.write_all(b"WAVEfmt ").unwrap();
+        wf.write_all(&16u32.to_le_bytes()).unwrap();
+        let mut fmt = [0u8; 16];
+        fmt[8..12].copy_from_slice(&176_400u32.to_le_bytes());
+        wf.write_all(&fmt).unwrap();
+        wf.write_all(b"data").unwrap();
+        wf.write_all(&352_800u32.to_le_bytes()).unwrap();
+        assert_eq!(probe_audio_duration_ms(&wav), Some(2000));
+
+        // FLAC: STREAMINFO sample_rate=44100, total_samples=132300 -> 3000ms
+        let flac = dir.path().join("master.flac");
+        let mut ff = File::create(&flac).unwrap();
+        ff.write_all(b"fLaC").unwrap();
+        ff.write_all(&[0x80, 0x00, 0x00, 34]).unwrap(); // STREAMINFO header
+        let mut si = [0u8; 34];
+        let sr = 44_100u32;
+        si[10] = ((sr >> 12) & 0xFF) as u8;
+        si[11] = ((sr >> 4) & 0xFF) as u8;
+        si[12] = ((sr & 0x0F) << 4) as u8;
+        let samples = 132_300u64;
+        si[13] = ((samples >> 32) & 0x0F) as u8;
+        si[14..18].copy_from_slice(&(samples as u32).to_be_bytes());
+        ff.write_all(&si).unwrap();
+        assert_eq!(probe_audio_duration_ms(&flac), Some(3000));
     }
 }

@@ -31,7 +31,11 @@ import {
   resolvePhotoFullSrc,
   resolvePhotoThumbSrc,
 } from "../../lib/ipc/libraryAdapter";
-import { isVideoItem } from "../../lib/ipc/mediaTypes";
+import {
+  isAudioItem,
+  isPlayableMediaItem,
+  isVideoItem,
+} from "../../lib/ipc/mediaTypes";
 import { isTauriRuntime, setWindowFullscreen } from "../../lib/ipc/window";
 import { useLibraryStore } from "../../stores/libraryStore";
 import { formatKeyboardEventCombo, useSettingsStore } from "../../stores/settingsStore";
@@ -146,7 +150,7 @@ export function ViewerView({ onEnterEditor }: ViewerViewProps) {
     const prev = photos[(idx - 1 + photos.length) % photos.length];
     const next = photos[(idx + 1) % photos.length];
     [prev, next].forEach((neighbor) => {
-      if (neighbor && neighbor.id !== activePhoto.id && !isVideoItem(neighbor)) {
+      if (neighbor && neighbor.id !== activePhoto.id && !isPlayableMediaItem(neighbor)) {
         const img = new Image();
         img.src = resolvePhotoFullSrc(neighbor, imageVersion);
       }
@@ -318,7 +322,7 @@ export function ViewerView({ onEnterEditor }: ViewerViewProps) {
   // Keyboard shortcuts (Section 6.5 — wired to Settings)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (activePhoto && isVideoItem(activePhoto)) return;
+      if (activePhoto && isPlayableMediaItem(activePhoto)) return;
       const target = e.target as HTMLElement | null;
       if (target?.isContentEditable) return;
       if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return;
@@ -614,7 +618,7 @@ export function ViewerView({ onEnterEditor }: ViewerViewProps) {
       : Math.min(Math.max(0, photos.length - filmLimit), Math.max(0, activeIdx - half));
   const filmWindow = photos.slice(filmStart, filmStart + filmLimit);
 
-  if (isVideoItem(activePhoto)) {
+  if (isPlayableMediaItem(activePhoto)) {
     const activeIdx = photos.findIndex((p) => p.id === activePhoto.id);
     const canPrev = activeIdx > 0;
     const canNext = activeIdx >= 0 && activeIdx < photos.length - 1;
@@ -977,7 +981,21 @@ export function ViewerView({ onEnterEditor }: ViewerViewProps) {
                           onClick={() => void openViewer(item.id)}
                           onKeyDown={onActivateKey(() => void openViewer(item.id))}
                         >
-                          {isVideoItem(item) &&
+                          {isAudioItem(item) ? (
+                            <div
+                              style={{
+                                width: "100%",
+                                height: "100%",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                background: "linear-gradient(145deg, #131722, #1b2232)",
+                                color: "#93c5fd",
+                              }}
+                            >
+                              <Icon name="music" size={18} />
+                            </div>
+                          ) : isVideoItem(item) &&
                           (!isTauriRuntime() || filmThumbFallbackIds[item.id]) ? (
                             <video
                               src={

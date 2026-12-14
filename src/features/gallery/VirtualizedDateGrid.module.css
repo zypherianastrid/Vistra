@@ -216,6 +216,39 @@
   color: rgba(232, 234, 237, 0.56);
 }
 
+.audioPlaceholder {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(155deg, #12161f 0%, #19202e 100%);
+  color: rgba(238, 240, 245, 0.9);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  text-align: center;
+}
+
+.audioEmblem {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: rgba(76, 141, 255, 0.14);
+  border: 1px solid rgba(147, 197, 253, 0.28);
+  color: #93c5fd;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.audioFormatLabel {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: rgba(238, 240, 245, 0.68);
+}
+
 .tileLabel {
   position: absolute;
   left: 0;

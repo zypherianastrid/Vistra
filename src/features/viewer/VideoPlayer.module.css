@@ -495,3 +495,62 @@
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
   pointer-events: auto;
 }
+
+.audioStage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 42%, #111622 0%, #07090e 68%, #05070b 100%);
+  cursor: pointer;
+}
+
+.audioDeckCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 36px;
+  max-width: min(460px, calc(100vw - 48px));
+  border-radius: 20px;
+  background: rgba(17, 20, 28, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45);
+  text-align: center;
+}
+
+.audioHeadphonesRing {
+  width: 72px;
+  height: 72px;
+  border-radius: 20px;
+  background: rgba(76, 141, 255, 0.12);
+  border: 1px solid rgba(147, 197, 253, 0.25);
+  color: #93c5fd;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.audioTrackTitle {
+  font-size: 16px;
+  font-weight: 500;
+  color: #eef0f5;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audioTrackMeta {
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: #a3a9b8;
+}
+
+.audioSpectrum {
+  width: 296px;
+  height: 64px;
+  margin-top: 4px;
+}

@@ -18,7 +18,7 @@ import {
 } from "../../components/ui";
 import type { PhotoItem, PhotoSortField } from "../../lib/ipc/library";
 import { libraryAdapter } from "../../lib/ipc/libraryAdapter";
-import { isVideoItem } from "../../lib/ipc/mediaTypes";
+import { isAudioItem, isVideoItem } from "../../lib/ipc/mediaTypes";
 import { isTauriRuntime } from "../../lib/ipc/window";
 import { useTranslation } from "../../i18n/useTranslation";
 import {
@@ -66,6 +66,19 @@ const EXTENSION_FILTERS = [
   "mov",
   "avi",
   "m4v",
+  "mp3",
+  "wav",
+  "flac",
+  "aac",
+  "m4a",
+  "ogg",
+  "opus",
+  "wma",
+  "aiff",
+  "alac",
+  "mka",
+  "weba",
+  "mid",
 ] as const;
 
 export function GalleryView({
@@ -269,8 +282,17 @@ export function GalleryView({
   const selectedIdSet = new Set(selectedIds);
   const selectedItems = photos.filter((p) => selectedIdSet.has(p.id));
   const hasSelectedVideo = selectedItems.some(isVideoItem);
+  const hasSelectedAudio = selectedItems.some(isAudioItem);
+  const hasSelectedNonPhoto = hasSelectedVideo || hasSelectedAudio;
   const allSelectedVideo = selectedItems.length > 0 && selectedItems.every(isVideoItem);
-  const selectionUnit = allSelectedVideo ? "video" : hasSelectedVideo ? "item" : "foto";
+  const allSelectedAudio = selectedItems.length > 0 && selectedItems.every(isAudioItem);
+  const selectionUnit = allSelectedVideo
+    ? "video"
+    : allSelectedAudio
+      ? "audio"
+      : hasSelectedNonPhoto
+        ? "item"
+        : "foto";
 
   return (
     <div
@@ -294,7 +316,7 @@ export function GalleryView({
                 value={search}
                 onValueChange={setSearch}
                 leadingIcon="search"
-                placeholder="Cari foto, video, kamera"
+                placeholder="Cari foto, video, audio, kamera"
                 ariaLabel="Cari media"
                 inputTestId="gallery-search-input"
                 clearTestId="gallery-search-clear"
@@ -309,6 +331,7 @@ export function GalleryView({
                 { value: "all", label: "Semua", testId: "media-filter-all" },
                 { value: "photo", label: "Foto", testId: "media-filter-photo" },
                 { value: "video", label: "Video", testId: "media-filter-video" },
+                { value: "audio", label: "Audio", testId: "media-filter-audio" },
               ]}
             />
 
@@ -514,7 +537,7 @@ export function GalleryView({
 
         <SelectionToolbar
           selectedCount={selectedIds.length}
-          hasSelectedVideo={hasSelectedVideo}
+          hasSelectedVideo={hasSelectedNonPhoto}
           onFavoriteSelected={() => {
             void bulkSetFavorite(true).then(() =>
               pushToast({

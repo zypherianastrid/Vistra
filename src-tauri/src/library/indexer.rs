@@ -14,14 +14,21 @@ use crate::metadata::extract_metadata;
 pub const DEFAULT_THUMB_MAX_EDGE: u32 = 256;
 const EAGER_THUMB_CAP: usize = 64;
 
-const SUPPORTED_EXTENSIONS: &[&str] = &[
+pub const SUPPORTED_IMAGE_EXTENSIONS: &[&str] = &[
     "jpg", "jpeg", "jpe", "jfif", "png", "apng", "gif", "webp", "avif", "aviv", "bmp", "dib",
     "tif", "tiff", "ico", "svg", "tga", "qoi",
 ];
 
-const SUPPORTED_VIDEO_EXTENSIONS: &[&str] = &[
+pub const SUPPORTED_VIDEO_EXTENSIONS: &[&str] = &[
     "mp4", "m4v", "webm", "mkv", "mov", "avi", "wmv", "flv", "ogv", "3gp", "ts", "mts", "m2ts",
     "mpg", "mpeg",
+];
+
+pub const SUPPORTED_AUDIO_EXTENSIONS: &[&str] = &[
+    "mp3", "wav", "flac", "aac", "m4a", "m4b", "m4p", "m4r", "ogg", "oga", "opus", "wma", "weba",
+    "mka", "aiff", "aif", "aifc", "alac", "ape", "wv", "wvc", "mpc", "dsf", "dff", "ac3", "eac3",
+    "dts", "dtshd", "tta", "tak", "spx", "ra", "ram", "amr", "awb", "caf", "au", "snd", "voc",
+    "gsm", "3ga", "mp1", "mp2", "mpa", "mid", "midi", "rmi", "mod", "xm", "it", "s3m", "kar",
 ];
 
 const SKIPPED_PC_DIRS: &[&str] = &[
@@ -80,7 +87,7 @@ pub struct ScanSummary {
 pub fn is_supported_image(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
-        .map(|ext| SUPPORTED_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
+        .map(|ext| SUPPORTED_IMAGE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
         .unwrap_or(false)
 }
 
@@ -91,8 +98,15 @@ pub fn is_supported_video(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+pub fn is_supported_audio(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .map(|ext| SUPPORTED_AUDIO_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
+        .unwrap_or(false)
+}
+
 pub fn is_supported_media(path: &Path) -> bool {
-    is_supported_image(path) || is_supported_video(path)
+    is_supported_image(path) || is_supported_video(path) || is_supported_audio(path)
 }
 
 #[cfg(test)]
@@ -100,13 +114,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_video_extensions_supported() {
-        for ext in ["mp4", "m4v", "webm", "mkv", "mov", "avi", "wmv", "flv", "ogv", "3gp", "ts", "mts", "m2ts", "mpg", "mpeg"] {
+    fn test_video_and_audio_extensions_supported() {
+        for ext in SUPPORTED_VIDEO_EXTENSIONS {
             let p = PathBuf::from(format!("clip.{ext}"));
             assert!(is_supported_video(&p), "expected .{ext} to be supported video");
+            assert!(!is_supported_audio(&p), ".{ext} must not overlap audio");
             assert!(is_supported_media(&p), "expected .{ext} to be supported media");
         }
+        for ext in SUPPORTED_AUDIO_EXTENSIONS {
+            let p = PathBuf::from(format!("track.{ext}"));
+            assert!(is_supported_audio(&p), "expected .{ext} to be supported audio");
+            assert!(!is_supported_video(&p), ".{ext} must not overlap video");
+            assert!(!is_supported_image(&p), ".{ext} must not overlap image");
+            assert!(is_supported_media(&p), "expected .{ext} to be supported media");
+        }
+        assert_eq!(SUPPORTED_AUDIO_EXTENSIONS.len(), 52);
         assert!(!is_supported_video(Path::new("photo.jpg")));
+        assert!(!is_supported_audio(Path::new("photo.jpg")));
         assert!(is_supported_media(Path::new("photo.jpg")));
     }
 }

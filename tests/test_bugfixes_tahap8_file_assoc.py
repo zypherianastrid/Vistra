@@ -55,15 +55,15 @@ def run_tests() -> None:
             assoc = page.get_by_test_id("settings-file-associations")
             expect(assoc).to_be_visible()
             assoc_text = assoc.inner_text()
-            assert "33" in assoc_text, f"Expected all 33 supported formats listed: {assoc_text}"
-            assert "MKV" in assoc_text and "MP4" in assoc_text and "SVG" in assoc_text, (
-                f"Expected video and image extensions in associations summary: {assoc_text}"
+            assert "85" in assoc_text, f"Expected all 85 supported formats listed: {assoc_text}"
+            assert "MKV" in assoc_text and "MP4" in assoc_text and "SVG" in assoc_text and "FLAC" in assoc_text, (
+                f"Expected video, image, and audio extensions in associations summary: {assoc_text}"
             )
 
             reg_btn = page.get_by_test_id("settings-register-assoc-btn")
             expect(reg_btn).to_be_visible()
             reg_btn.click()
-            expect(page.get_by_text("33 format terdaftar")).to_be_visible()
+            expect(page.get_by_text("85 format terdaftar")).to_be_visible()
 
             default_btn = page.get_by_test_id("settings-set-default-apps-btn")
             expect(default_btn).to_be_visible()

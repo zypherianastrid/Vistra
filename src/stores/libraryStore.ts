@@ -1,5 +1,9 @@
 import { create } from "zustand";
-import { IMAGE_EXTENSIONS, VIDEO_EXTENSIONS } from "../lib/ipc/mediaTypes";
+import {
+  AUDIO_EXTENSIONS,
+  IMAGE_EXTENSIONS,
+  VIDEO_EXTENSIONS,
+} from "../lib/ipc/mediaTypes";
 import { libraryAdapter } from "../lib/ipc/libraryAdapter";
 import type {
   AlbumItem,
@@ -14,7 +18,7 @@ import type {
 
 export type GridDensity = "comfortable" | "compact";
 export type GridAspectRatio = "original" | "square";
-export type MediaTypeFilter = "all" | "photo" | "video";
+export type MediaTypeFilter = "all" | "photo" | "video" | "audio";
 export type DateGroupingMode = "auto" | "day" | "month" | "year" | "flat";
 export const COLLECTION_PAGE_SIZE = 100;
 
@@ -196,7 +200,12 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     let effectiveExtensions: readonly string[] | undefined =
       s.filterExtensions.length > 0 ? s.filterExtensions : undefined;
     if (s.mediaType !== "all") {
-      const pool: readonly string[] = s.mediaType === "video" ? VIDEO_EXTENSIONS : IMAGE_EXTENSIONS;
+      const pool: readonly string[] =
+        s.mediaType === "video"
+          ? VIDEO_EXTENSIONS
+          : s.mediaType === "audio"
+            ? AUDIO_EXTENSIONS
+            : IMAGE_EXTENSIONS;
       if (effectiveExtensions) {
         const poolSet = new Set(pool);
         effectiveExtensions = effectiveExtensions.filter((e) => poolSet.has(e.toLowerCase()));

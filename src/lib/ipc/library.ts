@@ -112,7 +112,7 @@ export interface VideoBookmark {
 
 export interface FormatAssociationInfo {
   readonly ext: string;
-  readonly kind: "image" | "video";
+  readonly kind: "image" | "video" | "audio";
   readonly registered: boolean;
   readonly isDefault: boolean;
 }

@@ -873,22 +873,70 @@ pub fn parse_ass_file(content: &str) -> Vec<SubtitleCue> {
     cues
 }
 
+fn parse_lrc_lyrics(raw: &str) -> Vec<SubtitleCue> {
+    let mut entries: Vec<(f64, String)> = Vec::new();
+    for line in raw.lines() {
+        let mut rest = line.trim();
+        let mut stamps = Vec::new();
+        while let Some(after_open) = rest.strip_prefix('[') {
+            let Some(close_idx) = after_open.find(']') else {
+                break;
+            };
+            let tag = &after_open[..close_idx];
+            if let Some((min_s, sec_s)) = tag.split_once(':') {
+                if let (Ok(min_v), Ok(sec_v)) = (
+                    min_s.trim().parse::<u64>(),
+                    sec_s.trim().replace(',', ".").parse::<f64>(),
+                ) {
+                    stamps.push(min_v as f64 * 60.0 + sec_v);
+                }
+            }
+            rest = after_open[close_idx + 1..].trim_start();
+        }
+        let text = clean_subtitle_text(rest, false);
+        if text.is_empty() || stamps.is_empty() {
+            continue;
+        }
+        for start in stamps {
+            entries.push((start, text.clone()));
+        }
+    }
+    entries.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut cues = Vec::with_capacity(entries.len());
+    for i in 0..entries.len() {
+        let (start_sec, ref text) = entries[i];
+        let next_start = entries
+            .get(i + 1)
+            .map(|n| n.0)
+            .unwrap_or(start_sec + 5.0);
+        let end_sec = (next_start.max(start_sec + 0.5)).min(start_sec + 8.0);
+        cues.push(SubtitleCue {
+            start_sec,
+            end_sec,
+            text: text.clone(),
+        });
+    }
+    cues
+}
+
 fn parse_subtitle_cues_by_ext(ext: &str, raw: &str) -> Vec<SubtitleCue> {
     if ext == "ass" || ext == "ssa" {
         parse_ass_file(raw)
+    } else if ext == "lrc" {
+        parse_lrc_lyrics(raw)
     } else {
         parse_srt_or_vtt(raw)
     }
 }
 
-/// Loads and parses an external `.srt`, `.vtt`, `.ass`, or `.ssa` subtitle file chosen by the user.
+/// Loads and parses an external `.srt`, `.vtt`, `.ass`, `.ssa`, or `.lrc` subtitle/lyrics file chosen by the user.
 pub fn load_external_subtitle_track(path: &Path) -> AppResult<SubtitleTrack> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
         .map(|s| s.to_ascii_lowercase())
         .unwrap_or_default();
-    if !matches!(ext.as_str(), "srt" | "vtt" | "ass" | "ssa") {
+    if !matches!(ext.as_str(), "srt" | "vtt" | "ass" | "ssa" | "lrc") {
         return Err(AppError::InvalidPath(format!(
             "Unsupported subtitle format: .{ext}"
         )));
@@ -951,7 +999,7 @@ fn find_sidecar_subtitles(video_path: &Path) -> Vec<SubtitleTrack> {
                 .and_then(|e| e.to_str())
                 .map(|s| s.to_ascii_lowercase())
                 .unwrap_or_default();
-            if !matches!(ext.as_str(), "srt" | "vtt" | "ass" | "ssa") {
+            if !matches!(ext.as_str(), "srt" | "vtt" | "ass" | "ssa" | "lrc") {
                 continue;
             }
             let fstem = p
@@ -1015,7 +1063,7 @@ fn subtitle_cache_key(video_path: &Path) -> String {
                     if let Some(ext) = p.extension().and_then(|e| e.to_str()) {
                         if matches!(
                             ext.to_ascii_lowercase().as_str(),
-                            "srt" | "vtt" | "ass" | "ssa"
+                            "srt" | "vtt" | "ass" | "ssa" | "lrc"
                         ) {
                             hasher.update(p.to_string_lossy().as_bytes());
                             if let Ok(m) = entry.metadata() {
@@ -1270,5 +1318,30 @@ mod tests {
         assert_eq!(chapters.len(), 1);
         assert_eq!(chapters[0].title, "Opening");
         assert!((chapters[0].start_sec - 12.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn parses_sidecar_and_external_lrc_lyrics_for_audio() {
+        let dir = TempDir::new().unwrap();
+        let mp3 = dir.path().join("track.mp3");
+        let lrc = dir.path().join("track.lrc");
+        fs::write(&mp3, b"ID3").unwrap();
+        fs::write(
+            &lrc,
+            "[ti:Demo Song]\n[00:01.50]First lyric line\n[00:04.00]Second lyric line\n",
+        )
+        .unwrap();
+
+        let tracks = extract_video_subtitles(&mp3).unwrap();
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(tracks[0].format, "LRC");
+        assert_eq!(tracks[0].cues.len(), 2);
+        assert!((tracks[0].cues[0].start_sec - 1.5).abs() < 0.01);
+        assert_eq!(tracks[0].cues[0].text, "First lyric line");
+        assert_eq!(tracks[0].cues[1].text, "Second lyric line");
+
+        let manual = load_external_subtitle_track(&lrc).unwrap();
+        assert_eq!(manual.format, "LRC");
+        assert_eq!(manual.cues.len(), 2);
     }
 }

@@ -15,7 +15,7 @@ import { Button, ContextMenu, Icon, type MenuItemDef } from "../../components/ui
 import { cx, onActivateKey } from "../../components/ui/utils/keyboard";
 import type { PhotoItem } from "../../lib/ipc/library";
 import { resolvePhotoThumbSrc } from "../../lib/ipc/libraryAdapter";
-import { isVideoItem } from "../../lib/ipc/mediaTypes";
+import { isAudioItem, isVideoItem } from "../../lib/ipc/mediaTypes";
 import type { DateGroupingMode, GridAspectRatio, GridDensity } from "../../stores/libraryStore";
 import {
   buildVirtualLayout,
@@ -79,13 +79,18 @@ function formatVideoDurationBadge(durationMs: number | null | undefined, ext: st
 
 function formatGroupCount(items: readonly PhotoItem[]): string {
   let hasVideo = false;
+  let hasAudio = false;
   let hasPhoto = false;
   for (const item of items) {
     if (isVideoItem(item)) hasVideo = true;
+    else if (isAudioItem(item)) hasAudio = true;
     else hasPhoto = true;
-    if (hasVideo && hasPhoto) return `${items.length} item`;
+    const kinds = Number(hasVideo) + Number(hasAudio) + Number(hasPhoto);
+    if (kinds > 1) return `${items.length} item`;
   }
-  return hasVideo ? `${items.length} video` : `${items.length} foto`;
+  if (hasVideo) return `${items.length} video`;
+  if (hasAudio) return `${items.length} audio`;
+  return `${items.length} foto`;
 }
 
 interface GridTileProps {
@@ -126,6 +131,7 @@ const GridTile = memo(function GridTile({
   onToggleFavorite,
 }: GridTileProps) {
   const video = isVideoItem(photo);
+  const audio = isAudioItem(photo);
   return (
     <div
       role="listitem"
@@ -174,6 +180,16 @@ const GridTile = memo(function GridTile({
             <Icon name="video" size={26} />
             <span className={styles.videoPlaceholderHint}>Pratinjau tidak tersedia</span>
           </div>
+        ) : audio ? (
+          <div
+            className={styles.audioPlaceholder}
+            data-testid={`audio-thumb-placeholder-${photo.id}`}
+          >
+            <div className={styles.audioEmblem}>
+              <Icon name="music" size={24} />
+            </div>
+            <span className={styles.audioFormatLabel}>{photo.extension.toUpperCase()}</span>
+          </div>
         ) : (
           <img
             src={resolvePhotoThumbSrc(photo)}
@@ -192,11 +208,16 @@ const GridTile = memo(function GridTile({
             <Icon name="video" size={12} />
             <span>{formatVideoDurationBadge(photo.durationMs, photo.extension)}</span>
           </div>
+        ) : audio ? (
+          <div className={styles.videoBadge} data-testid={`audio-badge-${photo.id}`}>
+            <Icon name="music" size={12} />
+            <span>{formatVideoDurationBadge(photo.durationMs, photo.extension)}</span>
+          </div>
         ) : null}
         <div
           className={cx(
             styles.tileLabel,
-            video && thumbFallback && styles.tileLabelVisible,
+            ((video && thumbFallback) || audio) && styles.tileLabelVisible,
           )}
         >
           {photo.fileName}

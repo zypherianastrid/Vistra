@@ -155,12 +155,13 @@ export class VlcAudioEngine {
   private dryGain: GainNode | null = null;
   private wetGain: GainNode | null = null;
   private masterGain: GainNode | null = null;
+  private analyser: AnalyserNode | null = null;
   private failedForEl = false;
   private lastConfig: AudioDspConfig = DEFAULT_AUDIO_DSP_CONFIG;
 
-  attachAndApply(video: HTMLMediaElement, config: AudioDspConfig): boolean {
+  attachAndApply(video: HTMLMediaElement, config: AudioDspConfig, forceAttach = false): boolean {
     this.lastConfig = config;
-    if (!isDspProcessingActive(config) && !this.ctx) {
+    if (!forceAttach && !isDspProcessingActive(config) && !this.ctx) {
       return false;
     }
     if (this.attachedEl !== video) {
@@ -208,6 +209,9 @@ export class VlcAudioEngine {
         const dryGain = ctx.createGain();
         const wetGain = ctx.createGain();
         const masterGain = ctx.createGain();
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 128;
+        analyser.smoothingTimeConstant = 0.78;
 
         source.connect(delayNode);
         delayNode.connect(preampNode);
@@ -245,7 +249,8 @@ export class VlcAudioEngine {
         convolver.connect(wetGain);
         wetGain.connect(masterGain);
 
-        masterGain.connect(ctx.destination);
+        masterGain.connect(analyser);
+        analyser.connect(ctx.destination);
 
         this.ctx = ctx;
         this.source = source;
@@ -268,6 +273,7 @@ export class VlcAudioEngine {
         this.dryGain = dryGain;
         this.wetGain = wetGain;
         this.masterGain = masterGain;
+        this.analyser = analyser;
       } catch {
         this.failedForEl = true;
         return false;
@@ -370,6 +376,14 @@ export class VlcAudioEngine {
     return this.lastConfig;
   }
 
+  readFrequencyBars(out: Uint8Array<ArrayBuffer>): boolean {
+    if (!this.analyser || !this.ctx || this.ctx.state !== "running") {
+      return false;
+    }
+    this.analyser.getByteFrequencyData(out);
+    return true;
+  }
+
   dispose(): void {
     try {
       this.source?.disconnect();
@@ -391,6 +405,7 @@ export class VlcAudioEngine {
       this.dryGain?.disconnect();
       this.wetGain?.disconnect();
       this.masterGain?.disconnect();
+      this.analyser?.disconnect();
       if (this.ctx && this.ctx.state !== "closed") {
         void this.ctx.close().catch(() => {});
       }
@@ -418,6 +433,7 @@ export class VlcAudioEngine {
     this.dryGain = null;
     this.wetGain = null;
     this.masterGain = null;
+    this.analyser = null;
     this.failedForEl = false;
   }
 }

@@ -4,7 +4,7 @@ import { onActivateKey } from "../../components/ui/utils/keyboard";
 import { DEMO_VIDEO_DATA_URI } from "../../lib/ipc/demoVideo";
 import type { AlbumItem, PhotoItem } from "../../lib/ipc/library";
 import { resolvePhotoFullSrc, resolvePhotoThumbSrc } from "../../lib/ipc/libraryAdapter";
-import { isVideoItem } from "../../lib/ipc/mediaTypes";
+import { isAudioItem, isVideoItem } from "../../lib/ipc/mediaTypes";
 import { isTauriRuntime } from "../../lib/ipc/window";
 import { useLibraryStore } from "../../stores/libraryStore";
 import { useToastStore } from "../../stores/toastStore";
@@ -97,7 +97,9 @@ export function AlbumsView({ onOpenPhoto }: AlbumsViewProps) {
                   onKeyDown={onActivateKey(() => setSelectedAlbumId(album.id))}
                 >
                   {coverPhoto && album.photoCount > 0 ? (
-                    isVideoItem(coverPhoto) &&
+                    isAudioItem(coverPhoto) ? (
+                      <Icon name="music" size={28} />
+                    ) : isVideoItem(coverPhoto) &&
                     (!isTauriRuntime() || videoCoverFallbackIds[coverPhoto.id]) ? (
                       <video
                         src={

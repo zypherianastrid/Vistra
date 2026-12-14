@@ -1,16 +1,13 @@
 use serde::Serialize;
 
 use crate::error::{AppError, AppResult};
+use crate::library::indexer::{
+    SUPPORTED_AUDIO_EXTENSIONS, SUPPORTED_IMAGE_EXTENSIONS, SUPPORTED_VIDEO_EXTENSIONS,
+};
 
-pub const IMAGE_FORMATS: &[&str] = &[
-    "jpg", "jpeg", "jpe", "jfif", "png", "apng", "gif", "webp", "avif", "aviv", "bmp", "dib",
-    "tif", "tiff", "ico", "svg", "tga", "qoi",
-];
-
-pub const VIDEO_FORMATS: &[&str] = &[
-    "mp4", "m4v", "webm", "mkv", "mov", "avi", "wmv", "flv", "ogv", "3gp", "ts", "mts", "m2ts",
-    "mpg", "mpeg",
-];
+pub const IMAGE_FORMATS: &[&str] = SUPPORTED_IMAGE_EXTENSIONS;
+pub const VIDEO_FORMATS: &[&str] = SUPPORTED_VIDEO_EXTENSIONS;
+pub const AUDIO_FORMATS: &[&str] = SUPPORTED_AUDIO_EXTENSIONS;
 
 pub const PROG_ID: &str = "Vistra Media";
 
@@ -39,7 +36,8 @@ mod win {
     use std::ptr;
 
     use super::{
-        FileAssociationStatus, FormatAssociationInfo, IMAGE_FORMATS, PROG_ID, VIDEO_FORMATS,
+        AUDIO_FORMATS, FileAssociationStatus, FormatAssociationInfo, IMAGE_FORMATS, PROG_ID,
+        VIDEO_FORMATS,
     };
     use crate::error::{AppError, AppResult};
 
@@ -205,7 +203,7 @@ mod win {
         write_hkcu_sz(
             "Software\\Vistra\\Capabilities",
             Some("ApplicationDescription"),
-            "Fast photo & video viewer, advanced video player, and non-destructive photo editor for Windows.",
+            "Fast photo, video & audio viewer, advanced media player, and non-destructive photo editor for Windows.",
         )?;
         write_hkcu_sz(
             "Software\\RegisteredApplications",
@@ -217,6 +215,7 @@ mod win {
             .iter()
             .map(|e| (*e, "image"))
             .chain(VIDEO_FORMATS.iter().map(|e| (*e, "video")))
+            .chain(AUDIO_FORMATS.iter().map(|e| (*e, "audio")))
         {
             let dot_ext = format!(".{ext}");
             write_hkcu_sz(
@@ -261,7 +260,8 @@ mod win {
     }
 
     pub fn get_status() -> AppResult<FileAssociationStatus> {
-        let mut formats = Vec::with_capacity(IMAGE_FORMATS.len() + VIDEO_FORMATS.len());
+        let mut formats =
+            Vec::with_capacity(IMAGE_FORMATS.len() + VIDEO_FORMATS.len() + AUDIO_FORMATS.len());
         let mut registered_count = 0usize;
         let mut default_count = 0usize;
 
@@ -269,6 +269,7 @@ mod win {
             .iter()
             .map(|e| (*e, "image"))
             .chain(VIDEO_FORMATS.iter().map(|e| (*e, "video")))
+            .chain(AUDIO_FORMATS.iter().map(|e| (*e, "audio")))
         {
             let dot_ext = format!(".{ext}");
             let cap_val = read_hkcu_sz(
@@ -342,6 +343,7 @@ pub fn get_file_association_status() -> AppResult<FileAssociationStatus> {
             .iter()
             .map(|e| (*e, "image"))
             .chain(VIDEO_FORMATS.iter().map(|e| (*e, "video")))
+            .chain(AUDIO_FORMATS.iter().map(|e| (*e, "audio")))
         {
             formats.push(FormatAssociationInfo {
                 ext: (*ext).to_string(),
@@ -375,14 +377,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn supported_format_list_covers_33_image_and_video_extensions() {
+    fn supported_format_list_covers_85_image_video_and_audio_extensions() {
         assert_eq!(IMAGE_FORMATS.len(), 18);
         assert_eq!(VIDEO_FORMATS.len(), 15);
-        assert_eq!(IMAGE_FORMATS.len() + VIDEO_FORMATS.len(), 33);
+        assert_eq!(AUDIO_FORMATS.len(), 52);
+        assert_eq!(
+            IMAGE_FORMATS.len() + VIDEO_FORMATS.len() + AUDIO_FORMATS.len(),
+            85
+        );
         assert!(IMAGE_FORMATS.contains(&"svg"));
         assert!(IMAGE_FORMATS.contains(&"png"));
         assert!(VIDEO_FORMATS.contains(&"mp4"));
         assert!(VIDEO_FORMATS.contains(&"mkv"));
+        assert!(AUDIO_FORMATS.contains(&"mp3"));
+        assert!(AUDIO_FORMATS.contains(&"flac"));
+        assert!(AUDIO_FORMATS.contains(&"wav"));
+        assert!(AUDIO_FORMATS.contains(&"opus"));
     }
 
     #[test]

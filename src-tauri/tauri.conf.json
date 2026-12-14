@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Vistra",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "identifier": "com.vistra.player",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -39,8 +39,8 @@
     "targets": ["nsis", "msi"],
     "publisher": "Vistra",
     "category": "Graphics and Design",
-    "shortDescription": "Fast media viewer, video player and non-destructive photo editor for Windows",
-    "longDescription": "Vistra is a lightweight Windows 64-bit photo & video viewer, advanced video player, and non-destructive photo editor built with Tauri 2, Rust, React, and TypeScript.",
+    "shortDescription": "Fast media viewer, video & audio player, and non-destructive photo editor for Windows",
+    "longDescription": "Vistra is a lightweight Windows 64-bit photo, video & audio viewer, advanced media player, and non-destructive photo editor built with Tauri 2, Rust, React, and TypeScript.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -53,10 +53,15 @@
           "jpg", "jpeg", "jpe", "jfif", "png", "apng", "webp", "avif", "aviv", "gif", "bmp",
           "dib", "tif", "tiff", "ico", "svg", "tga", "qoi",
           "mp4", "m4v", "webm", "mkv", "mov", "avi", "wmv", "flv", "ogv", "3gp", "ts", "mts",
-          "m2ts", "mpg", "mpeg"
+          "m2ts", "mpg", "mpeg",
+          "mp3", "wav", "flac", "aac", "m4a", "m4b", "m4p", "m4r", "ogg", "oga", "opus", "wma",
+          "weba", "mka", "aiff", "aif", "aifc", "alac", "ape", "wv", "wvc", "mpc", "dsf", "dff",
+          "ac3", "eac3", "dts", "dtshd", "tta", "tak", "spx", "ra", "ram", "amr", "awb", "caf",
+          "au", "snd", "voc", "gsm", "3ga", "mp1", "mp2", "mpa", "mid", "midi", "rmi", "mod",
+          "xm", "it", "s3m", "kar"
         ],
         "name": "Vistra Media",
-        "description": "Image or video file opened with Vistra",
+        "description": "Image, video, or audio file opened with Vistra",
         "role": "Editor"
       }
     ],
