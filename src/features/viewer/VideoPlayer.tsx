@@ -390,11 +390,11 @@ export function VideoPlayer({
     audioEngineRef.current.attachAndApply(v, audioDsp, isAudio);
   }, [muted, audioDsp, vlcVideoVolume, photo.id, isAudio]);
 
-  const seekTo = useCallback((nextTime: number, fast = false) => {
-    const v = videoRef.current;
-    if (!v) return;
-    const maxD = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
-    const clamped = maxD > 0 ? Math.min(maxD, Math.max(0, nextTime)) : Math.max(0, nextTime);
+  const pendingSeekTargetRef = useRef<number | null>(null);
+  const queuedSeekRef = useRef<{ time: number; fast: boolean } | null>(null);
+
+  const applyMediaSeek = useCallback((v: HTMLMediaElement, clamped: number, fast: boolean) => {
+    pendingSeekTargetRef.current = clamped;
     setFrameStepping(false);
     if (fast && typeof v.fastSeek === "function") {
       v.fastSeek(clamped);
@@ -403,6 +403,49 @@ export function VideoPlayer({
     }
     setCurrentTime(clamped);
   }, []);
+
+  const seekTo = useCallback(
+    (nextTime: number, fast = false, coalesceIfSeeking = false) => {
+      const v = videoRef.current;
+      if (!v) return;
+      const maxD = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+      const clamped = maxD > 0 ? Math.min(maxD, Math.max(0, nextTime)) : Math.max(0, nextTime);
+      const useFast = fast && !isAudio;
+      if (coalesceIfSeeking && v.seeking) {
+        queuedSeekRef.current = { time: clamped, fast: useFast };
+        pendingSeekTargetRef.current = clamped;
+        setCurrentTime(clamped);
+        return;
+      }
+      queuedSeekRef.current = null;
+      applyMediaSeek(v, clamped, useFast);
+    },
+    [applyMediaSeek, isAudio],
+  );
+
+  const seekBy = useCallback(
+    (deltaSeconds: number) => {
+      const v = videoRef.current;
+      if (!v) return;
+      const base =
+        pendingSeekTargetRef.current ?? (Number.isFinite(v.currentTime) ? v.currentTime : 0);
+      seekTo(base + deltaSeconds, false, false);
+    },
+    [seekTo],
+  );
+
+  const handleMediaSeeked = useCallback(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const queued = queuedSeekRef.current;
+    if (queued) {
+      queuedSeekRef.current = null;
+      applyMediaSeek(v, queued.time, queued.fast);
+      return;
+    }
+    pendingSeekTargetRef.current = null;
+    setCurrentTime(v.currentTime);
+  }, [applyMediaSeek]);
 
   const togglePlay = useCallback(() => {
     const v = videoRef.current;
@@ -447,15 +490,15 @@ export function VideoPlayer({
         seekPreviewRef.current = clamped;
         setSeekPreviewTime(clamped);
         const now = performance.now();
-        if (now - lastScrubSeekAtRef.current >= 110) {
+        if (now - lastScrubSeekAtRef.current >= 45) {
           lastScrubSeekAtRef.current = now;
-          seekTo(clamped, true);
+          seekTo(clamped, !isAudio, true);
         }
       } else {
-        seekTo(clamped, false);
+        seekTo(clamped, false, false);
       }
     },
-    [duration, seekTo],
+    [duration, isAudio, seekTo],
   );
 
   const handleSeekDragStateChange = useCallback(
@@ -465,8 +508,9 @@ export function VideoPlayer({
         const finalTime = seekPreviewRef.current;
         seekPreviewRef.current = null;
         setSeekPreviewTime(null);
+        queuedSeekRef.current = null;
         if (finalTime !== null) {
-          seekTo(finalTime, false);
+          seekTo(finalTime, false, false);
         }
       }
     },
@@ -818,19 +862,19 @@ export function VideoPlayer({
         showOsd("Kecepatan", "1×");
       } else if (combo === shortcuts.videoJumpBackShort) {
         e.preventDefault();
-        seekTo((videoRef.current?.currentTime ?? 0) - 5);
+        seekBy(-5);
         showOsd("Mundur", "−5 dtk");
       } else if (combo === shortcuts.videoJumpFwdShort) {
         e.preventDefault();
-        seekTo((videoRef.current?.currentTime ?? 0) + 5);
+        seekBy(5);
         showOsd("Maju", "+5 dtk");
       } else if (combo === shortcuts.videoJumpBackMed) {
         e.preventDefault();
-        seekTo((videoRef.current?.currentTime ?? 0) - 10);
+        seekBy(-10);
         showOsd("Mundur", "−10 dtk");
       } else if (combo === shortcuts.videoJumpFwdMed) {
         e.preventDefault();
-        seekTo((videoRef.current?.currentTime ?? 0) + 10);
+        seekBy(10);
         showOsd("Maju", "+10 dtk");
       } else if (combo === shortcuts.videoVolUp) {
         e.preventDefault();
@@ -993,6 +1037,7 @@ export function VideoPlayer({
     onPrev,
     onToggleFullscreen,
     onToggleInfo,
+    seekBy,
     seekTo,
     setAbPoint,
     setVlcVideoVolume,
@@ -1013,11 +1058,11 @@ export function VideoPlayer({
       if (!action) return;
       switch (action) {
         case "jumpBack":
-          seekTo((videoRef.current?.currentTime ?? 0) - 10);
+          seekBy(-10);
           showOsd("Gestur ←", "−10 dtk");
           break;
         case "jumpForward":
-          seekTo((videoRef.current?.currentTime ?? 0) + 10);
+          seekBy(10);
           showOsd("Gestur →", "+10 dtk");
           break;
         case "volumeUp": {
@@ -1054,7 +1099,7 @@ export function VideoPlayer({
       onNext,
       onToggleFullscreen,
       playing,
-      seekTo,
+      seekBy,
       setVlcVideoVolume,
       showOsd,
       togglePlay,
@@ -1320,6 +1365,7 @@ export function VideoPlayer({
                   });
                 }}
                 onTimeUpdate={(e) => {
+                  if (e.currentTarget.seeking) return;
                   const t = e.currentTarget.currentTime;
                   setCurrentTime(t);
                   if (
@@ -1334,6 +1380,7 @@ export function VideoPlayer({
                     setCurrentTime(abStart);
                   }
                 }}
+                onSeeked={handleMediaSeeked}
                 onEnded={() => {
                   setPlaying(false);
                   if (repeatMode === "all" && onNext && (canNext || shuffleActive)) {
@@ -1396,6 +1443,7 @@ export function VideoPlayer({
                 }
               }}
               onTimeUpdate={(e) => {
+                if (e.currentTarget.seeking) return;
                 const t = e.currentTarget.currentTime;
                 setCurrentTime(t);
                 if (
@@ -1410,6 +1458,7 @@ export function VideoPlayer({
                   setCurrentTime(abStart);
                 }
               }}
+              onSeeked={handleMediaSeeked}
               onEnded={() => {
                 setPlaying(false);
                 if (repeatMode === "all" && onNext && (canNext || shuffleActive)) {
@@ -1637,8 +1686,8 @@ export function VideoPlayer({
                 title="Mundur 5 detik (Kiri)"
                 data-testid="video-skip-back"
                 className={styles.dockBtn}
-                onClick={() => seekTo((videoRef.current?.currentTime ?? 0) - 5)}
-                onKeyDown={onActivateKey(() => seekTo((videoRef.current?.currentTime ?? 0) - 5))}
+                onClick={() => seekBy(-5)}
+                onKeyDown={onActivateKey(() => seekBy(-5))}
               >
                 <Icon name="skip-back" size={16} />
               </div>
@@ -1650,8 +1699,8 @@ export function VideoPlayer({
                 title="Maju 5 detik (Kanan)"
                 data-testid="video-skip-forward"
                 className={styles.dockBtn}
-                onClick={() => seekTo((videoRef.current?.currentTime ?? 0) + 5)}
-                onKeyDown={onActivateKey(() => seekTo((videoRef.current?.currentTime ?? 0) + 5))}
+                onClick={() => seekBy(5)}
+                onKeyDown={onActivateKey(() => seekBy(5))}
               >
                 <Icon name="skip-forward" size={16} />
               </div>

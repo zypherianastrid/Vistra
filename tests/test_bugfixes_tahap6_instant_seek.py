@@ -120,6 +120,111 @@ def run_tests() -> None:
                 f"Expected exact final currentTime commit on drag release: {stats_after}"
             )
 
+            # 2. Regression: Stale timeupdate while seeking===true must NOT revert UI timecode,
+            #    and rapid consecutive seekBy (+5s) while seeking===true must accumulate from pendingSeekTargetRef.
+            page.evaluate(
+                """() => {
+                    const v = document.querySelector('[data-testid="video-element"]');
+                    window.__seekTargets = [];
+                    let mockSeeking = true;
+                    let backingTime = 1.0;
+                    Object.defineProperty(v, 'duration', {
+                        configurable: true,
+                        get() { return 30.0; },
+                    });
+                    Object.defineProperty(v, 'seeking', {
+                        configurable: true,
+                        get() { return mockSeeking; },
+                    });
+                    Object.defineProperty(v, 'currentTime', {
+                        configurable: true,
+                        get() { return backingTime; },
+                        set(val) {
+                            window.__seekTargets.push(Number(val.toFixed(2)));
+                            // Simulate decoder still mid-seek (backingTime stays stale at 1.0 while seeking===true)
+                            if (!mockSeeking) backingTime = val;
+                        }
+                    });
+                    window.__finishMockSeek = (finalT) => {
+                        mockSeeking = false;
+                        backingTime = finalT;
+                        v.dispatchEvent(new Event('seeked'));
+                    };
+                }"""
+            )
+
+            skip_fwd = page.get_by_test_id("video-skip-forward")
+            skip_fwd.click()
+            skip_fwd.click()
+            skip_fwd.click()
+            page.wait_for_timeout(40)
+
+            targets = page.evaluate("() => window.__seekTargets")
+            assert len(targets) == 3, f"Expected 3 skip-forward seeks, got {targets}"
+            assert targets[1] > targets[0] and targets[2] > targets[1], (
+                f"Rapid seekBy while seeking===true failed to accumulate from pending target: {targets}"
+            )
+
+            # Dispatch stale timeupdate while seeking===true; timecode must NOT revert to 00:01
+            tc_before_stale = page.get_by_test_id("video-timecode").inner_text()
+            page.evaluate(
+                """() => {
+                    const v = document.querySelector('[data-testid="video-element"]');
+                    v.dispatchEvent(new Event('timeupdate'));
+                }"""
+            )
+            page.wait_for_timeout(30)
+            tc_after_stale = page.get_by_test_id("video-timecode").inner_text()
+            assert tc_after_stale == tc_before_stale, (
+                f"Stale timeupdate during seeking overwrote timecode: '{tc_before_stale}' -> '{tc_after_stale}'"
+            )
+
+            page.evaluate("(t) => window.__finishMockSeek(t)", targets[-1])
+
+            # 3. Regression: Audio tracks must seek directly via currentTime (never fastSeek) during scrub
+            page.keyboard.press("Escape")
+            expect(page.get_by_test_id("gallery-view")).to_be_visible()
+            page.get_by_test_id("media-filter-audio").click()
+            page.locator("[data-testid^='photo-tile-']").first.click()
+            expect(page.get_by_test_id("audio-element")).to_be_attached()
+            page.wait_for_function(
+                "() => { const a = document.querySelector('[data-testid=\"audio-element\"]'); return Boolean(a && Number.isFinite(a.duration) && a.duration > 0.5); }",
+                timeout=10000,
+            )
+
+            page.evaluate(
+                """() => {
+                    const a = document.querySelector('[data-testid="audio-element"]');
+                    window.__audioSeekStats = { directSets: 0, fastSeeks: 0 };
+                    const desc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
+                    Object.defineProperty(a, 'currentTime', {
+                        configurable: true,
+                        get() { return desc.get.call(this); },
+                        set(val) {
+                            window.__audioSeekStats.directSets += 1;
+                            return desc.set.call(this, val);
+                        }
+                    });
+                    a.fastSeek = function(t) {
+                        window.__audioSeekStats.fastSeeks += 1;
+                        return desc.set.call(this, t);
+                    };
+                }"""
+            )
+
+            a_slider = page.get_by_test_id("video-seek-slider")
+            a_box = a_slider.locator("..").bounding_box()
+            assert a_box is not None
+            a_y = a_box["y"] + a_box["height"] / 2
+            page.mouse.move(a_box["x"] + a_box["width"] * 0.2, a_y)
+            page.mouse.down()
+            page.mouse.move(a_box["x"] + a_box["width"] * 0.6, a_y)
+            page.wait_for_timeout(60)
+            a_stats_mid = page.evaluate("() => window.__audioSeekStats")
+            assert a_stats_mid["fastSeeks"] == 0, f"Audio should not use fastSeek during drag: {a_stats_mid}"
+            assert a_stats_mid["directSets"] >= 1, f"Audio drag should seek immediately via currentTime: {a_stats_mid}"
+            page.mouse.up()
+
             assert not errors, f"Uncaught page errors: {errors}"
             browser.close()
     finally:

@@ -140,7 +140,7 @@ pub fn sniff_mime_from_bytes(bytes: &[u8]) -> Option<&'static str> {
     None
 }
 
-const MAX_RANGE_CHUNK_BYTES: u64 = 1024 * 1024;
+const MAX_RANGE_CHUNK_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_NON_RANGE_FULL_READ_BYTES: u64 = 32 * 1024 * 1024;
 
 fn parse_byte_range(header: &str, total: u64) -> Option<(u64, u64)> {

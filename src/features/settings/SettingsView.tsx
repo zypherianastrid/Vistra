@@ -555,7 +555,7 @@ export function SettingsView() {
               <div className={styles.aboutCard}>
                 <VistraWordmark height={48} />
                 <div data-testid="settings-about-version">
-                  <strong>Vistra v0.4.0</strong> · Windows x64 Desktop (Tauri 2 + Rust + React)
+                  <strong>Vistra v0.4.1</strong> · Windows x64 Desktop (Tauri 2 + Rust + React)
                 </div>
                 <div className={styles.hint}>
                   Penampil foto, pemutar video mode lanjutan &amp; editor non-destruktif yang cepat,
