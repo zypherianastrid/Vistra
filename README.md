@@ -7,7 +7,7 @@
 
   <p>
     <a href="https://github.com/zypherianastrid/Vistra/releases">
-      <img src="https://img.shields.io/badge/version-0.4.1-2563eb.svg?style=for-the-badge" alt="Version 0.4.1" />
+      <img src="https://img.shields.io/badge/version-0.4.2-2563eb.svg?style=for-the-badge" alt="Version 0.4.2" />
     </a>
     <a href="https://github.com/zypherianastrid/Vistra/releases">
       <img src="https://img.shields.io/badge/platform-Windows%20x64-0ea5e9.svg?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows x64" />
@@ -28,7 +28,7 @@
 
   <p>
     <a href="https://github.com/zypherianastrid/Vistra/releases/latest">
-      <strong>Download Installer: Vistra_0.4.1_x64-setup.exe (~6.0 MiB)</strong>
+      <strong>Download Installer: Vistra_0.4.2_x64-setup.exe (~6.0 MiB)</strong>
     </a>
     &nbsp;|&nbsp;
     <a href="https://github.com/zypherianastrid/Vistra/releases">
@@ -37,7 +37,7 @@
   </p>
 </div>
 
-> **Download Installer:** Grab [`Vistra_0.4.1_x64-setup.exe`](https://github.com/zypherianastrid/Vistra/releases/latest) (NSIS 64-bit Setup with transparent Vistra icon & automatic Windows **85-format** associations) or `Vistra_0.4.1_x64_en-US.msi` (~8.6 MiB) from **[GitHub Releases](https://github.com/zypherianastrid/Vistra/releases)**.
+> **Download Installer:** Grab [`Vistra_0.4.2_x64-setup.exe`](https://github.com/zypherianastrid/Vistra/releases/latest) (NSIS 64-bit Setup with transparent Vistra icon & automatic Windows **85-format** associations) or `Vistra_0.4.2_x64_en-US.msi` (~8.6 MiB) from **[GitHub Releases](https://github.com/zypherianastrid/Vistra/releases)**.
 
 ---
 
@@ -58,7 +58,7 @@ Most Windows users juggle three or four separate programs: an image viewer, a vi
 
 ## Vistra vs. Competitors
 
-| Capability | **Vistra v0.4.1** | **Windows Photos + Media Player** | **VLC Media Player** | **PotPlayer** | **ImageGlass / IrfanView** |
+| Capability | **Vistra v0.4.2** | **Windows Photos + Media Player** | **VLC Media Player** | **PotPlayer** | **ImageGlass / IrfanView** |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **Unified Photo + Video + Audio + Editor** | ✅ **All-in-One (85 formats)** | ⚠️ Split across 2 apps | ⚠️ Video/Audio only | ⚠️ Video/Audio focus | ❌ Image focus |
 | **Installer Footprint (Windows x64)** | ✅ **~6.0 MiB (NSIS)** | Bundled in OS (heavy RAM) | ~42 MiB | ~35 MiB | ~5–35 MiB |
@@ -80,14 +80,19 @@ Most Windows users juggle three or four separate programs: an image viewer, a vi
 
 ---
 
-## What's New in v0.4.1
+## What's New in v0.4.2
 
-- **Instant Seek & 4 MiB Range Streaming (`protocol.rs` + `VideoPlayer.tsx`):**
-  - Eliminated multi-second lag when dragging the seekbar or pressing forward/rewind shortcuts (`+5s` / `-5s` / `+10s` / `-10s`) across both video and audio playback.
-  - Increased custom `vistra://` HTTP `206` open-ended range chunk size from `1 MiB` to **`4 MiB`** (`MAX_RANGE_CHUNK_BYTES`), reducing sequential WebView2 IPC & file-read round-trips per seek.
-  - Added seek coalescing (`queuedSeekRef` + `onSeeked` flush) with a `45ms` scrub interval, `pendingSeekTargetRef` accumulation for rapid consecutive `seekBy` jumps, `seeking` guards on `timeupdate` to prevent stale timestamp snap-back, and direct `currentTime` scrubbing for audio tracks.
-- **Previously in v0.4.0:** Universal **52-format audio support** (`85` native formats total), **Audio Studio Stage** with real-time Web Audio FFT spectrum, pure-Rust `.lrc` synced lyrics & audio duration probing (`WAV`, `FLAC`, `M4A`, `MKA`, `OGG`, `MP3`), and quick `Audio` collection filters.
-- **Previously in v0.3.0 & v0.2.2:** Complete Vistra rebrand & one-way migration (`MediaPeak`/`PhotoPeak` → `Vistra`), VLC video feature parity, 35 security/stability/performance audit fixes, Hide UI `Esc` restore fix, Native `alwaysOnTop` PiP window, Subtitle Studio (`C`), and Windows 11 `UserChoiceLatest` support.
+- **GitHub Auto-Update with SHA-256 Verification (`updater.rs` + Pengaturan → Tentang):**
+  - Checks `https://api.github.com/repos/zypherianastrid/Vistra/releases/latest` directly from Rust (`ureq` + `rustls`), compares semantic versions, validates download URLs against an official GitHub allowlist, streams progress events, verifies the GitHub release **SHA-256** digest before installing, and launches the NSIS setup cleanly.
+  - Adds an **auto-check on startup** toggle (enabled by default, quiet background check) and release notes preview in **Pengaturan → Tentang**.
+- **Instant File Open (`file_assoc.rs`, `file_ops.rs`, `viewerStore.ts`, `App.tsx`):**
+  - Skips rewriting 340+ HKCU registry keys and broadcasting `SHChangeNotify(SHCNE_ASSOCCHANGED)` on startup when the current executable already has all 85 formats registered.
+  - External opens no longer block on synchronous thumbnail generation or full library refreshes; `ViewerView` renders on the first frame using the returned `PhotoItem` while thumbnail generation & sibling indexing run in the background.
+- **Smooth First-Scroll in Collection (`GalleryView.tsx`, `thumbnail.rs`, `protocol.rs`):**
+  - Removed per-frame Zustand `scrollOffsets` subscription/updates and stabilized `VirtualizedDateGrid` callbacks so `React.memo` keeps tiles calm while scrolling.
+  - Added persistent `.fail` cache markers for unthumbnailable videos so Windows Shell COM (`0x8004B200`) is never retried on every launch or scroll.
+- **Previously in v0.4.1:** Instant seek & `4 MiB` HTTP `206` range streaming, seek coalescing, `pendingSeekTargetRef` accumulation, and direct audio scrubbing.
+- **Previously in v0.4.0:** Universal **52-format audio support** (`85` native formats total), **Audio Studio Stage** with real-time Web Audio FFT spectrum, pure-Rust `.lrc` synced lyrics & audio duration probing.
 
 ---
 
@@ -133,7 +138,7 @@ Interactive side-by-side **Sebelum / Sesudah** split comparison, 1-click Auto En
 
 Scan the entire PC or manage individual watched folders with real-time NTFS syncing, switch Light / Dark / System themes synced to Windows DWM wallpaper accent color, customize grouped shortcuts (`Vistra` / `VLC` profiles), and inspect build info in **Pengaturan → Tentang**.
 
-| Folders & Whole-PC Scan | Appearance & DWM Accent | About Vistra (`v0.4.1`) |
+| Folders & Whole-PC Scan | Appearance & DWM Accent | About Vistra (`v0.4.2`) |
 | :---: | :---: | :---: |
 | ![Vistra Folders](docs/screenshots/08-folders.png) | ![Vistra Settings](docs/screenshots/09-settings.png) | ![Vistra About](docs/screenshots/11-settings-about.png) |
 
@@ -245,5 +250,5 @@ npm run tauri build
 ```
 
 Outputs are generated under:
-- `src-tauri/target/release/bundle/nsis/Vistra_0.4.1_x64-setup.exe` (NSIS Setup 64-bit)
-- `src-tauri/target/release/bundle/msi/Vistra_0.4.1_x64_en-US.msi` (MSI 64-bit)
+- `src-tauri/target/release/bundle/nsis/Vistra_0.4.2_x64-setup.exe` (NSIS Setup 64-bit)
+- `src-tauri/target/release/bundle/msi/Vistra_0.4.2_x64_en-US.msi` (MSI 64-bit)

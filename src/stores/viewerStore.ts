@@ -30,7 +30,7 @@ interface ViewerState {
   slideshowShuffle: boolean;
   slideshowLoop: boolean;
 
-  openViewer: (photoId: number) => Promise<void>;
+  openViewer: (photoId: number, seedItem?: PhotoItem) => Promise<void>;
   closeViewer: () => void;
   loadDetail: (photoId: number) => Promise<void>;
   stepPhoto: (photos: readonly PhotoItem[], delta: number) => void;
@@ -86,10 +86,28 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   slideshowShuffle: false,
   slideshowLoop: true,
 
-  openViewer: async (photoId) => {
+  openViewer: async (photoId, seedItem) => {
     const { defaultViewerZoom, defaultSlideshowSec } = useSettingsStore.getState();
+    const curDetail = get().detail;
+    const nextDetail: PhotoDetail | null = seedItem
+      ? {
+          ...seedItem,
+          lensModel: null,
+          iso: null,
+          aperture: null,
+          shutterSpeed: null,
+          focalLength: null,
+          gpsLat: null,
+          gpsLng: null,
+          description: null,
+          tags: [],
+        }
+      : curDetail && curDetail.id === photoId
+        ? curDetail
+        : null;
     set({
       activePhotoId: photoId,
+      detail: nextDetail,
       zoomMode: defaultViewerZoom,
       zoomScale: 1,
       panX: 0,
@@ -100,7 +118,7 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
       slideshowPlaying: false,
       slideshowIntervalMs: defaultSlideshowSec * 1000,
     });
-    await get().loadDetail(photoId);
+    void get().loadDetail(photoId);
   },
 
   closeViewer: () =>

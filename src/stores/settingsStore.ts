@@ -195,6 +195,7 @@ interface SettingsState {
   vlcResumeBehavior: VlcResumeBehavior;
   vlcDefaultRepeat: VlcRepeatMode;
   vlcVideoVolume: number;
+  autoCheckUpdates: boolean;
   comparePhotoIds: readonly [number, number] | null;
 
   setLanguage: (lang: Language) => void;
@@ -211,6 +212,7 @@ interface SettingsState {
   setVlcResumeBehavior: (behavior: VlcResumeBehavior) => void;
   setVlcDefaultRepeat: (mode: VlcRepeatMode) => void;
   setVlcVideoVolume: (vol: number) => void;
+  setAutoCheckUpdates: (enabled: boolean) => void;
   openCompare: (pair: readonly [number, number]) => void;
   closeCompare: () => void;
 }
@@ -227,6 +229,7 @@ interface PersistedSettings {
   vlcResumeBehavior?: VlcResumeBehavior;
   vlcDefaultRepeat?: VlcRepeatMode;
   vlcVideoVolume?: number;
+  autoCheckUpdates?: boolean;
 }
 
 const SETTINGS_STORAGE_KEY = "vistra.settings.v1";
@@ -286,6 +289,7 @@ function loadInitialSettings(): PersistedSettings {
     vlcResumeBehavior,
     vlcDefaultRepeat,
     vlcVideoVolume,
+    autoCheckUpdates: saved?.autoCheckUpdates !== false,
   };
 }
 
@@ -302,6 +306,7 @@ function saveSettingsState(s: SettingsState): void {
     vlcResumeBehavior: s.vlcResumeBehavior,
     vlcDefaultRepeat: s.vlcDefaultRepeat,
     vlcVideoVolume: s.vlcVideoVolume,
+    autoCheckUpdates: s.autoCheckUpdates,
   });
 }
 
@@ -319,6 +324,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   vlcResumeBehavior: initialSettings.vlcResumeBehavior ?? "ask",
   vlcDefaultRepeat: initialSettings.vlcDefaultRepeat ?? "off",
   vlcVideoVolume: initialSettings.vlcVideoVolume ?? 0.9,
+  autoCheckUpdates: initialSettings.autoCheckUpdates !== false,
   comparePhotoIds: null,
 
   setLanguage: (language) => {
@@ -386,6 +392,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   setVlcVideoVolume: (vlcVideoVolume) => {
     const clamped = Math.min(1, Math.max(0, vlcVideoVolume));
     set({ vlcVideoVolume: clamped });
+    saveSettingsState(get());
+  },
+  setAutoCheckUpdates: (autoCheckUpdates) => {
+    set({ autoCheckUpdates });
     saveSettingsState(get());
   },
   openCompare: (comparePhotoIds) => set({ comparePhotoIds }),

@@ -7,7 +7,7 @@ use std::sync::{Mutex, RwLock};
 use crate::error::{AppError, AppResult};
 use crate::library::db::LibraryDb;
 use crate::library::indexer::{is_supported_audio, is_supported_video, DEFAULT_THUMB_MAX_EDGE};
-use crate::library::thumbnail::get_or_create_thumbnail;
+use crate::library::thumbnail::{get_or_create_thumbnail, is_thumbnail_marked_unavailable};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProtocolRoute {
@@ -214,6 +214,24 @@ pub fn resolve_protocol_response_cached(
                     existing.clone()
                 }
                 _ => {
+                    if is_supported_video(&record.path)
+                        && is_thumbnail_marked_unavailable(
+                            &record.path,
+                            cache_dir,
+                            DEFAULT_THUMB_MAX_EDGE,
+                        )
+                    {
+                        if let Some(neg) = unavailable_video_thumbs {
+                            if let Ok(mut g) = neg.lock() {
+                                if g.len() < 4096 {
+                                    g.insert(photo_id);
+                                }
+                            }
+                        }
+                        return Err(AppError::NotFound(
+                            "Video thumbnail unavailable".to_string(),
+                        ));
+                    }
                     let generated = get_or_create_thumbnail(
                         &record.path,
                         record.orientation,

@@ -31,8 +31,8 @@ echo ==========================================
 echo   Build completed successfully!
 echo ==========================================
 echo Outputs:
-echo   - src-tauri\target\release\bundle\nsis\Vistra_0.4.1_x64-setup.exe
-echo   - src-tauri\target\release\bundle\msi\Vistra_0.4.1_x64_en-US.msi
+echo   - src-tauri\target\release\bundle\nsis\Vistra_0.4.2_x64-setup.exe
+echo   - src-tauri\target\release\bundle\msi\Vistra_0.4.2_x64_en-US.msi
 echo.
 if /i not "%~1"=="--no-pause" pause
 exit /b 0

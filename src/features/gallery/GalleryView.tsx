@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { open as openDialog } from "../../lib/ipc/dialog";
 import {
   Badge,
@@ -113,8 +113,13 @@ export function GalleryView({
       : selectedFolderId !== null
         ? `folder:${selectedFolderId}`
         : "collection";
-  const savedScrollTop = useLibraryStore((s) => s.scrollOffsets[scrollContextKey] ?? 0);
+  const savedScrollTop = useMemo(
+    () => useLibraryStore.getState().scrollOffsets[scrollContextKey] ?? 0,
+    [scrollContextKey],
+  );
   const setScrollOffset = useLibraryStore((s) => s.setScrollOffset);
+  const pendingScrollPersistRef = useRef<{ key: string; top: number } | null>(null);
+  const scrollPersistTimerRef = useRef<number | null>(null);
   const setDateGroupingMode = useLibraryStore((s) => s.setDateGroupingMode);
   const resetFilters = useLibraryStore((s) => s.resetFilters);
   const selectedIds = useLibraryStore((s) => s.selectedIds);
@@ -204,7 +209,39 @@ export function GalleryView({
     scrollRef.current?.scrollTo({ top, behavior: "smooth" });
   }, []);
 
-  const handleAddFolder = async () => {
+  const handleScrollOffsetChange = useCallback(
+    (top: number) => {
+      pendingScrollPersistRef.current = { key: scrollContextKey, top };
+      if (scrollPersistTimerRef.current !== null) {
+        window.clearTimeout(scrollPersistTimerRef.current);
+      }
+      scrollPersistTimerRef.current = window.setTimeout(() => {
+        scrollPersistTimerRef.current = null;
+        const pending = pendingScrollPersistRef.current;
+        if (pending) {
+          pendingScrollPersistRef.current = null;
+          setScrollOffset(pending.key, pending.top);
+        }
+      }, 180);
+    },
+    [scrollContextKey, setScrollOffset],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (scrollPersistTimerRef.current !== null) {
+        window.clearTimeout(scrollPersistTimerRef.current);
+        scrollPersistTimerRef.current = null;
+      }
+      const pending = pendingScrollPersistRef.current;
+      if (pending) {
+        pendingScrollPersistRef.current = null;
+        setScrollOffset(pending.key, pending.top);
+      }
+    };
+  }, [setScrollOffset]);
+
+  const handleAddFolder = useCallback(async () => {
     if (isTauriRuntime()) {
       const picked = await openDialog({
         directory: true,
@@ -219,7 +256,34 @@ export function GalleryView({
     }
     const created = await addFolder("D:\\Foto\\Baru");
     pushToast({ title: `Folder "${created.name}" ditambahkan`, tone: "success" });
-  };
+  }, [addFolder, pushToast]);
+
+  const handleAddFolderClick = useCallback(() => {
+    void handleAddFolder();
+  }, [handleAddFolder]);
+
+  const handleScanPcClick = useCallback(() => {
+    void scanAllPcPhotos();
+  }, [scanAllPcPhotos]);
+
+  const handleLoadMoreClick = useCallback(() => {
+    void loadMoreCollection();
+  }, [loadMoreCollection]);
+
+  const handleToggleFavoriteCb = useCallback(
+    (id: number, next: boolean) => {
+      void togglePhotoFavorite(id, next);
+    },
+    [togglePhotoFavorite],
+  );
+
+  const handleRequestDeleteSelected = useCallback(() => {
+    setDeleteOpen(true);
+  }, []);
+
+  const handleOpenInExplorerCb = useCallback((photoId: number) => {
+    void libraryAdapter.openInExplorer({ photoId });
+  }, []);
 
   const pickDestAndRun = async (action: "copy" | "move" | "export") => {
     try {
@@ -567,12 +631,12 @@ export function GalleryView({
           photos={photos}
           loading={switchingContext}
           {...(isCollectionTab
-            ? { totalCount: total, onLoadMore: () => void loadMoreCollection() }
+            ? { totalCount: total, onLoadMore: handleLoadMoreClick }
             : {})}
           groupingMode={dateGroupingMode}
           scrollContextKey={scrollContextKey}
           initialScrollTop={savedScrollTop}
-          onScrollOffsetChange={(top) => setScrollOffset(scrollContextKey, top)}
+          onScrollOffsetChange={handleScrollOffsetChange}
           hasActiveFilters={
             search.trim().length > 0 ||
             mediaType !== "all" ||
@@ -580,8 +644,8 @@ export function GalleryView({
             filterMinRating > 0
           }
           onResetFilters={resetFilters}
-          onAddFolder={() => void handleAddFolder()}
-          onScanPc={() => void scanAllPcPhotos()}
+          onAddFolder={handleAddFolderClick}
+          onScanPc={handleScanPcClick}
           selectedIds={selectedIds}
           thumbSize={thumbSize}
           density={gridDensity}
@@ -593,10 +657,10 @@ export function GalleryView({
           onSetSelectedIds={setSelectedIds}
           onSelectAll={selectAll}
           onClearSelection={clearSelection}
-          onToggleFavorite={(id, next) => void togglePhotoFavorite(id, next)}
+          onToggleFavorite={handleToggleFavoriteCb}
           {...(onOpenPhoto ? { onOpenPhoto } : {})}
-          onRequestDeleteSelected={() => setDeleteOpen(true)}
-          onOpenInExplorer={(photoId) => void libraryAdapter.openInExplorer({ photoId })}
+          onRequestDeleteSelected={handleRequestDeleteSelected}
+          onOpenInExplorer={handleOpenInExplorerCb}
           onScrubberSync={handleScrubberSync}
         />
       </div>

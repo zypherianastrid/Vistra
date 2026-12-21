@@ -7,6 +7,7 @@ import {
   Icon,
   IconButton,
   NumberField,
+  ProgressBar,
   SegmentedControl,
   Select,
   Switch,
@@ -17,6 +18,14 @@ import type { Language } from "../../i18n/translations";
 import { useTranslation } from "../../i18n/useTranslation";
 import { clearCache, getCacheInfo, type FileAssociationStatus } from "../../lib/ipc/library";
 import { libraryAdapter } from "../../lib/ipc/libraryAdapter";
+import {
+  checkForUpdate,
+  downloadAndInstallUpdate,
+  formatMb,
+  type UpdateCheckResult,
+  type UpdateProgressEvent,
+} from "../../lib/ipc/updater";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { isTauriRuntime } from "../../lib/ipc/window";
 import { useLibraryStore } from "../../stores/libraryStore";
 import type {
@@ -47,6 +56,13 @@ export function SettingsView() {
   const [assocStatus, setAssocStatus] = useState<FileAssociationStatus | null>(null);
   const [assocBusy, setAssocBusy] = useState(false);
   const [recordingId, setRecordingId] = useState<ShortcutActionId | null>(null);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateInstalling, setUpdateInstalling] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgressEvent | null>(null);
+  const autoCheckUpdates = useSettingsStore((s) => s.autoCheckUpdates);
+  const setAutoCheckUpdates = useSettingsStore((s) => s.setAutoCheckUpdates);
 
   const themeMode = useThemeStore((s) => s.themeMode);
   const accent = useThemeStore((s) => s.accent);
@@ -555,7 +571,7 @@ export function SettingsView() {
               <div className={styles.aboutCard}>
                 <VistraWordmark height={48} />
                 <div data-testid="settings-about-version">
-                  <strong>Vistra v0.4.1</strong> · Windows x64 Desktop (Tauri 2 + Rust + React)
+                  <strong>Vistra v0.4.2</strong> · Windows x64 Desktop (Tauri 2 + Rust + React)
                 </div>
                 <div className={styles.hint}>
                   Penampil foto, pemutar video mode lanjutan &amp; editor non-destruktif yang cepat,
@@ -564,6 +580,167 @@ export function SettingsView() {
                     .vistra.json
                   </code>
                   .
+                </div>
+              </div>
+
+              <div className={styles.updateCard} data-testid="settings-update-card">
+                <div className={styles.updateHeader}>
+                  <div className={styles.updateTitleGroup}>
+                    <span className={styles.updateTitle}>Pembaruan aplikasi</span>
+                    {updateInfo?.updateAvailable ? (
+                      <span data-testid="update-status-badge">
+                        <Badge variant="accent">Tersedia v{updateInfo.latestVersion}</Badge>
+                      </span>
+                    ) : updateInfo ? (
+                      <span data-testid="update-status-badge">
+                        <Badge variant="success">Versi terbaru</Badge>
+                      </span>
+                    ) : updateError ? (
+                      <span data-testid="update-status-badge">
+                        <Badge variant="danger">Gagal memeriksa</Badge>
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <div className={styles.updateActions}>
+                    {updateInfo?.updateAvailable && updateInfo.downloadUrl ? (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        disabled={updateInstalling}
+                        testId="update-install-btn"
+                        onClick={() => {
+                          setUpdateInstalling(true);
+                          setUpdateError(null);
+                          void downloadAndInstallUpdate(updateInfo, (evt) => {
+                            setUpdateProgress(evt);
+                          })
+                            .then(() => {
+                              pushToast({
+                                title: `Memasang Vistra v${updateInfo.latestVersion}...`,
+                                tone: "success",
+                              });
+                            })
+                            .catch((err) => {
+                              const msg =
+                                err instanceof Error ? err.message : "Gagal mengunduh pembaruan";
+                              setUpdateError(msg);
+                              pushToast({ title: msg, tone: "danger" });
+                            })
+                            .finally(() => {
+                              setUpdateInstalling(false);
+                            });
+                        }}
+                      >
+                        {updateInstalling
+                          ? "Mengunduh..."
+                          : `Unduh & pasang v${updateInfo.latestVersion}`}
+                      </Button>
+                    ) : null}
+
+                    <Button
+                      variant={updateInfo?.updateAvailable ? "secondary" : "primary"}
+                      size="sm"
+                      disabled={updateChecking || updateInstalling}
+                      testId="update-check-btn"
+                      onClick={() => {
+                        setUpdateChecking(true);
+                        setUpdateError(null);
+                        void checkForUpdate()
+                          .then((res) => {
+                            setUpdateInfo(res);
+                            if (res.updateAvailable) {
+                              pushToast({
+                                title: `Vistra v${res.latestVersion} tersedia di GitHub`,
+                                tone: "info",
+                              });
+                            } else {
+                              pushToast({
+                                title: `Vistra sudah versi terbaru (v${res.currentVersion})`,
+                                tone: "success",
+                              });
+                            }
+                          })
+                          .catch((err) => {
+                            const msg =
+                              err instanceof Error ? err.message : "Tidak dapat terhubung ke GitHub";
+                            setUpdateError(msg);
+                            pushToast({ title: msg, tone: "danger" });
+                          })
+                          .finally(() => {
+                            setUpdateChecking(false);
+                          });
+                      }}
+                    >
+                      {updateChecking ? "Memeriksa..." : "Periksa pembaruan"}
+                    </Button>
+
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      testId="update-open-github-btn"
+                      onClick={() => {
+                        const url =
+                          updateInfo?.releaseUrl ??
+                          "https://github.com/zypherianastrid/Vistra/releases";
+                        if (isTauriRuntime()) {
+                          void openUrl(url);
+                        } else {
+                          window.open(url, "_blank", "noopener,noreferrer");
+                        }
+                      }}
+                    >
+                      GitHub Releases
+                    </Button>
+                  </div>
+                </div>
+
+                {updateProgress && updateInstalling ? (
+                  <div className={styles.updateProgressWrap} data-testid="update-progress">
+                    <ProgressBar value={updateProgress.percent} max={100} />
+                    <div className={styles.hint}>
+                      {updateProgress.stage === "installing"
+                        ? "Menjalankan installer dan menutup Vistra..."
+                        : `Mengunduh ${formatMb(updateProgress.downloadedBytes)} / ${formatMb(updateProgress.totalBytes)} (${updateProgress.percent}%)`}
+                    </div>
+                  </div>
+                ) : updateError ? (
+                  <div className={styles.hint} data-testid="update-error-text">
+                    {updateError}
+                  </div>
+                ) : updateInfo?.updateAvailable ? (
+                  <>
+                    <div className={styles.hint}>
+                      {updateInfo.assetName
+                        ? `${updateInfo.assetName}${updateInfo.assetSize ? ` · ${formatMb(updateInfo.assetSize)}` : ""}`
+                        : "Rilis baru tersedia di GitHub"}
+                      {updateInfo.expectedSha256 ? " · SHA-256 terverifikasi" : ""}
+                    </div>
+                    {updateInfo.releaseNotes ? (
+                      <div className={styles.updateNotes} data-testid="update-release-notes">
+                        {updateInfo.releaseNotes}
+                      </div>
+                    ) : null}
+                  </>
+                ) : (
+                  <div className={styles.hint}>
+                    Memeriksa rilis terbaru langsung dari repositori GitHub dengan verifikasi SHA-256.
+                  </div>
+                )}
+
+                <div className={styles.updateToggleRow}>
+                  <div>
+                    <div className={styles.label}>Periksa pembaruan otomatis</div>
+                    <div className={styles.hint}>
+                      Cek rilis baru di latar belakang saat Vistra dibuka
+                    </div>
+                  </div>
+                  <Switch
+                    checked={autoCheckUpdates}
+                    onCheckedChange={setAutoCheckUpdates}
+                    ariaLabel="Periksa pembaruan otomatis"
+                    testId="update-auto-check-switch"
+                  />
                 </div>
               </div>
             </>

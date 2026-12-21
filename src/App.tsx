@@ -7,8 +7,10 @@ import { AppShell } from "./components/layout/AppShell";
 import { ErrorBoundary, ToastViewport } from "./components/ui";
 import { onIndexProgress, onLibraryChanged, onPcScanProgress } from "./lib/ipc/library";
 import { libraryAdapter } from "./lib/ipc/libraryAdapter";
+import { checkForUpdate } from "./lib/ipc/updater";
 import { isTauriRuntime, revealMainWindow } from "./lib/ipc/window";
 import { useLibraryStore } from "./stores/libraryStore";
+import { useSettingsStore } from "./stores/settingsStore";
 import { useToastStore } from "./stores/toastStore";
 import { useViewerStore } from "./stores/viewerStore";
 
@@ -39,15 +41,31 @@ export function App() {
       });
     });
 
+    const updateCheckTimer = window.setTimeout(() => {
+      if (!active || !useSettingsStore.getState().autoCheckUpdates) return;
+      void checkForUpdate()
+        .then((res) => {
+          if (!active || !res.updateAvailable) return;
+          useToastStore.getState().push({
+            title: `Pembaruan Vistra v${res.latestVersion} tersedia di Pengaturan → Tentang`,
+            tone: "info",
+          });
+        })
+        .catch(() => {
+          // Silent background check failure (e.g. offline)
+        });
+    }, 4500);
+
     const openFirstExternalPath = async (paths: readonly string[]) => {
       const first = paths.find((p) => !p.startsWith("-"));
       if (!first) return;
       try {
         const photo = await libraryAdapter.openExternalPath(first);
         if (!active) return;
-        await refreshFoldersAndAlbums();
-        await refreshPhotos();
-        await openViewer(photo.id);
+        // Reveal the viewer immediately on the first frame without waiting for full library queries.
+        void openViewer(photo.id, photo);
+        void refreshFoldersAndAlbums();
+        void refreshPhotos();
       } catch (err) {
         const message = err instanceof Error ? err.message : "Format berkas belum didukung";
         useToastStore.getState().push({
@@ -121,6 +139,7 @@ export function App() {
     return () => {
       active = false;
       window.cancelAnimationFrame(raf1);
+      window.clearTimeout(updateCheckTimer);
       if (refreshTimer !== null) window.clearTimeout(refreshTimer);
       unlisteners.forEach((u) => u());
     };

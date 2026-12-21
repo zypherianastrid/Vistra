@@ -7,6 +7,7 @@ pub mod metadata;
 pub mod protocol;
 pub mod state;
 pub mod theme;
+pub mod updater;
 
 use std::path::Path;
 
@@ -285,12 +286,13 @@ pub fn run() {
             app.manage(app_state);
             theme::spawn_windows_accent_watcher(app.handle().clone());
 
-            // Auto-register Vistra file associations (33 image/video formats) in HKCU on startup
+            // Auto-register Vistra file associations in HKCU on startup only if missing/stale
+            // so we avoid rewriting 340+ registry keys and triggering Explorer SHChangeNotify every launch.
             if !commands::is_e2e_active() {
                 tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_millis(1800)).await;
+                    tokio::time::sleep(std::time::Duration::from_millis(2500)).await;
                     if let Err(err) = tokio::task::spawn_blocking(
-                        library::file_assoc::register_current_exe_file_associations,
+                        library::file_assoc::ensure_current_exe_file_associations_registered,
                     )
                     .await
                     {
@@ -320,6 +322,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_app_info,
             commands::get_launch_args,
+            updater::check_for_update,
+            updater::download_and_install_update,
             commands::get_windows_accent_color,
             commands::set_window_mica,
             commands::get_e2e_config,

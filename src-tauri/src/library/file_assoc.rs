@@ -176,6 +176,34 @@ mod win {
         }
     }
 
+    pub fn is_registered_for_exe(exe_path: &Path) -> bool {
+        let exe_str = exe_path.to_string_lossy().to_string();
+        let expected_cmd = format!("\"{exe_str}\" \"%1\"");
+        let cur_cmd = read_hkcu_sz(&format!("Software\\Classes\\{PROG_ID}\\shell\\open\\command"), None);
+        if cur_cmd.as_deref() != Some(expected_cmd.as_str()) {
+            return false;
+        }
+        let reg_app = read_hkcu_sz("Software\\RegisteredApplications", Some("Vistra"));
+        if reg_app.as_deref() != Some("Software\\Vistra\\Capabilities") {
+            return false;
+        }
+        for ext in IMAGE_FORMATS
+            .iter()
+            .chain(VIDEO_FORMATS.iter())
+            .chain(AUDIO_FORMATS.iter())
+        {
+            let dot_ext = format!(".{ext}");
+            let cap_val = read_hkcu_sz(
+                "Software\\Vistra\\Capabilities\\FileAssociations",
+                Some(&dot_ext),
+            );
+            if cap_val.as_deref() != Some(PROG_ID) {
+                return false;
+            }
+        }
+        true
+    }
+
     pub fn register_associations(exe_path: &Path) -> AppResult<FileAssociationStatus> {
         let exe_str = exe_path.to_string_lossy().to_string();
         let exe_name = exe_path
@@ -329,6 +357,21 @@ pub fn register_current_exe_file_associations() -> AppResult<FileAssociationStat
     {
         get_file_association_status()
     }
+}
+
+/// Fast startup check: skips rewriting 340+ HKCU keys and broadcasting SHChangeNotify
+/// when the current executable already has all 85 formats registered.
+pub fn ensure_current_exe_file_associations_registered() -> AppResult<()> {
+    #[cfg(target_os = "windows")]
+    {
+        let exe = std::env::current_exe()
+            .map_err(|e| AppError::Internal(format!("Cannot resolve current_exe: {e}")))?;
+        if win::is_registered_for_exe(&exe) {
+            return Ok(());
+        }
+        let _ = win::register_associations(&exe)?;
+    }
+    Ok(())
 }
 
 pub fn get_file_association_status() -> AppResult<FileAssociationStatus> {

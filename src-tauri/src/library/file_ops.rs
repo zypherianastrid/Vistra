@@ -8,7 +8,9 @@ use crate::error::{AppError, AppResult};
 use crate::library::db::{LibraryDb, PhotoItem};
 use crate::library::indexer::{is_supported_media, DEFAULT_THUMB_MAX_EDGE};
 use crate::library::path_util::{canonicalize_clean, normalize_windows_path};
-use crate::library::thumbnail::{apply_exif_orientation, get_or_create_thumbnail};
+use crate::library::thumbnail::{
+    apply_exif_orientation, get_or_create_thumbnail, thumbnail_cache_path,
+};
 use crate::metadata::extract_metadata;
 
 // [OPTIMASI-#1] Counter global untuk nama file sementara unik bebas race condition.
@@ -345,13 +347,15 @@ pub fn open_external_path_sync(
     // so nested subfolders inside e.g. Documents/A are never scanned automatically.
     let folder = db.add_folder_with_mode(parent, false, "external")?;
     let meta = extract_metadata(&canonical)?;
-    let thumb = get_or_create_thumbnail(
-        &canonical,
-        meta.orientation,
-        cache_dir,
-        DEFAULT_THUMB_MAX_EDGE,
-    )?;
-    let id = db.upsert_photo(folder.id, &canonical, &meta, Some(&thumb))?;
+    // Do NOT block opening an external file on decoding or COM video thumbnail generation;
+    // reuse an already-cached WebP thumbnail if present and let the background task generate it later.
+    let cached_thumb = thumbnail_cache_path(&canonical, cache_dir, DEFAULT_THUMB_MAX_EDGE);
+    let thumb_opt = if cached_thumb.exists() {
+        Some(cached_thumb)
+    } else {
+        None
+    };
+    let id = db.upsert_photo(folder.id, &canonical, &meta, thumb_opt.as_deref())?;
     db.get_photo_item(id)
 }
 

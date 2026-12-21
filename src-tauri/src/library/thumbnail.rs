@@ -56,6 +56,23 @@ pub fn thumbnail_cache_path(source_path: &Path, cache_dir: &Path, max_edge: u32)
         .join(format!("{key}.webp"))
 }
 
+pub fn thumbnail_fail_marker_path(source_path: &Path, cache_dir: &Path, max_edge: u32) -> PathBuf {
+    thumbnail_cache_path(source_path, cache_dir, max_edge).with_extension("fail")
+}
+
+/// Returns true if a previous video thumbnail extraction failed for this exact file version (path+size+mtime).
+pub fn is_thumbnail_marked_unavailable(source_path: &Path, cache_dir: &Path, max_edge: u32) -> bool {
+    thumbnail_fail_marker_path(source_path, cache_dir, max_edge).exists()
+}
+
+pub fn mark_thumbnail_unavailable(source_path: &Path, cache_dir: &Path, max_edge: u32) {
+    let marker = thumbnail_fail_marker_path(source_path, cache_dir, max_edge);
+    if let Some(parent) = marker.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::write(&marker, b"1");
+}
+
 fn resize_with_fast_image_resize(
     src: &DynamicImage,
     dst_w: u32,
@@ -404,6 +421,9 @@ pub fn get_or_create_thumbnail(
     }
 
     if is_supported_video(source_path) {
+        if is_thumbnail_marked_unavailable(source_path, cache_dir, max_edge) {
+            return Ok(source_path.to_path_buf());
+        }
         if let Some(frame_img) = extract_video_thumbnail(source_path, max_edge) {
             let (w, h) = (frame_img.width().max(1), frame_img.height().max(1));
             let resized = if w <= max_edge && h <= max_edge {
@@ -419,6 +439,7 @@ pub fn get_or_create_thumbnail(
             fs::rename(&tmp_path, &thumb_path)?;
             return Ok(thumb_path);
         }
+        mark_thumbnail_unavailable(source_path, cache_dir, max_edge);
         return Ok(source_path.to_path_buf());
     }
 
@@ -494,4 +515,24 @@ pub fn clear_cache_dir(cache_dir: &Path) -> AppResult<()> {
         fs::create_dir_all(&dir)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn video_thumbnail_unavailable_marker_persists_until_cache_cleared() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let video = dir.path().join("broken.mp4");
+        fs::write(&video, b"not a real mp4").expect("write dummy video");
+        let cache_dir = dir.path().join("cache");
+
+        assert!(!is_thumbnail_marked_unavailable(&video, &cache_dir, 320));
+        mark_thumbnail_unavailable(&video, &cache_dir, 320);
+        assert!(is_thumbnail_marked_unavailable(&video, &cache_dir, 320));
+
+        clear_cache_dir(&cache_dir).expect("clear cache");
+        assert!(!is_thumbnail_marked_unavailable(&video, &cache_dir, 320));
+    }
 }

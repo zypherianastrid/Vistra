@@ -86,7 +86,7 @@ export function AppShell({ children }: AppShellProps) {
                 <GalleryView
                   key="collection"
                   title={t.nav.collection}
-                  onOpenPhoto={(p) => void openViewer(p.id)}
+                  onOpenPhoto={(p) => void openViewer(p.id, p)}
                 />
               </ErrorBoundary>
             ) : activeNav === "favorites" ? (
@@ -95,16 +95,16 @@ export function AppShell({ children }: AppShellProps) {
                   key="favorites"
                   title={t.nav.favorites}
                   favoritesMode
-                  onOpenPhoto={(p) => void openViewer(p.id)}
+                  onOpenPhoto={(p) => void openViewer(p.id, p)}
                 />
               </ErrorBoundary>
             ) : activeNav === "folders" ? (
               <ErrorBoundary section="Folder">
-                <FoldersView key="folders" onOpenPhoto={(p) => void openViewer(p.id)} />
+                <FoldersView key="folders" onOpenPhoto={(p) => void openViewer(p.id, p)} />
               </ErrorBoundary>
             ) : activeNav === "albums" ? (
               <ErrorBoundary section="Album">
-                <AlbumsView key="albums" onOpenPhoto={(p) => void openViewer(p.id)} />
+                <AlbumsView key="albums" onOpenPhoto={(p) => void openViewer(p.id, p)} />
               </ErrorBoundary>
             ) : activeNav === "showcase" ? (
               <div key="showcase" className={styles.viewFade}>

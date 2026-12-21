@@ -662,11 +662,34 @@ pub async fn open_external_path(
         }
     }
 
-    // Automatically index top-level sibling photos inside the opened photo's direct parent folder
+    // Generate thumbnail (if missing) & index sibling files in background after a short yield
+    // so the viewer's initial media load & decode get full disk/CPU priority.
     let opened_path = item.path.clone();
+    let opened_id = item.id;
+    let opened_orientation = item.orientation as u8;
     tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
         let _ = tokio::task::spawn_blocking(move || {
-            if let Ok(Some(folder)) = db.find_folder_for_path(std::path::Path::new(&opened_path)) {
+            let path_ref = std::path::Path::new(&opened_path);
+            if !crate::library::indexer::is_supported_audio(path_ref)
+                && !crate::library::thumbnail::is_thumbnail_marked_unavailable(
+                    path_ref,
+                    &cache_dir,
+                    crate::library::indexer::DEFAULT_THUMB_MAX_EDGE,
+                )
+            {
+                if let Ok(thumb) = crate::library::thumbnail::get_or_create_thumbnail(
+                    path_ref,
+                    opened_orientation,
+                    &cache_dir,
+                    crate::library::indexer::DEFAULT_THUMB_MAX_EDGE,
+                ) {
+                    if !crate::library::indexer::is_supported_video(&thumb) {
+                        let _ = db.update_thumb_path(opened_id, &thumb);
+                    }
+                }
+            }
+            if let Ok(Some(folder)) = db.find_folder_for_path(path_ref) {
                 let _ = scan_folder_sync(&db, &folder, &cache_dir, |_| {});
                 let _ = app.emit(
                     "vistra://library-changed",
